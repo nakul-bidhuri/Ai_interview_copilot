@@ -5,15 +5,16 @@ def render_walkie_talkie_widget(
     current_question: str,
     candidate_name: str = "Candidate",
     interviewer_persona: str = "Interviewer",
-    auto_speak: bool = True
+    auto_speak: bool = True,
+    current_state: str = "ready"
 ):
     """
-    Renders an interactive Walkie-Talkie audio widget using HTML5 Web Speech API.
-    Provides:
-    1. Realistic Walkie-Talkie radio interface with sound effect chirps.
-    2. Text-to-Speech (TTS) for the interviewer question.
-    3. Push-to-Talk Speech Recognition (STT) for the student's live answer.
-    4. Copies transcribed text directly into candidate answer flow.
+    Renders an enhanced, professional Walkie-Talkie voice console with:
+    1. Polished state indicators (AI Speaking, Listening, Transcribing, Ready).
+    2. Animated audio waveform visualizer.
+    3. Browser-native Text-to-Speech (TTS) and Speech-to-Text (STT).
+    4. Two-way walkie-talkie radio chirp sound effects.
+    5. Automatic sync to the fallback transcript input.
     """
     escaped_question = json.dumps(current_question)
     escaped_name = json.dumps(candidate_name)
@@ -26,169 +27,226 @@ def render_walkie_talkie_widget(
       <style>
         body {{
           margin: 0;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
           background: transparent;
-          color: #ffffff;
+          color: #f8fafc;
         }}
-        .walkie-container {{
-          background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-          border: 2px solid #334155;
-          border-radius: 18px;
-          padding: 20px;
-          box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
-          max-width: 100%;
+        .console-card {{
+          background: linear-gradient(135deg, rgba(20, 27, 45, 0.95) 0%, rgba(11, 15, 25, 0.98) 100%);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          border-radius: 14px;
+          padding: 18px 22px;
+          box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
           box-sizing: border-box;
+          backdrop-filter: blur(10px);
         }}
-        .walkie-header {{
+        .console-header {{
           display: flex;
           justify-content: space-between;
           align-items: center;
-          margin-bottom: 15px;
-          border-bottom: 1px solid #334155;
+          margin-bottom: 12px;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
           padding-bottom: 10px;
         }}
-        .walkie-channel {{
+        .channel-info {{
           display: flex;
           align-items: center;
-          gap: 8px;
-          font-size: 13px;
+          gap: 10px;
+          font-size: 12px;
           font-weight: 600;
-          letter-spacing: 0.5px;
-          color: #38bdf8;
+          letter-spacing: 0.8px;
           text-transform: uppercase;
+          color: #94a3b8;
         }}
-        .channel-dot {{
-          width: 10px;
-          height: 10px;
-          background-color: #10b981;
+        .status-dot {{
+          width: 8px;
+          height: 8px;
           border-radius: 50%;
+          background: #10b981;
           box-shadow: 0 0 8px #10b981;
-          animation: pulse 2s infinite;
+          transition: all 0.3s ease;
         }}
-        @keyframes pulse {{
-          0% {{ opacity: 0.4; }}
-          50% {{ opacity: 1; }}
-          100% {{ opacity: 0.4; }}
-        }}
-        .walkie-screen {{
-          background: #090d16;
-          border: 1px solid #1e293b;
-          border-radius: 12px;
-          padding: 14px;
-          min-height: 80px;
-          margin-bottom: 18px;
-          font-size: 14px;
-          line-height: 1.5;
-          color: #e2e8f0;
-          position: relative;
-        }}
-        .screen-badge {{
-          display: inline-block;
+        .status-badge {{
           font-size: 11px;
-          padding: 2px 8px;
-          border-radius: 4px;
-          background: #0284c7;
-          color: white;
-          font-weight: bold;
-          margin-bottom: 6px;
+          font-weight: 700;
+          padding: 3px 10px;
+          border-radius: 20px;
+          background: rgba(56, 189, 248, 0.15);
+          color: #38bdf8;
+          border: 1px solid rgba(56, 189, 248, 0.3);
+          letter-spacing: 0.5px;
+          transition: all 0.25s ease;
         }}
-        .live-transcript {{
+        
+        /* Waveform Animation */
+        .waveform-container {{
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          height: 28px;
+          margin: 10px 0;
+        }}
+        .wave-bar {{
+          width: 3px;
+          height: 6px;
+          background: #475569;
+          border-radius: 3px;
+          transition: height 0.15s ease, background 0.3s ease;
+        }}
+        .waveform-container.active .wave-bar {{
+          background: #38bdf8;
+          animation: wavePulse 1s ease-in-out infinite alternate;
+        }}
+        .waveform-container.recording .wave-bar {{
+          background: #ef4444;
+          animation: wavePulse 0.7s ease-in-out infinite alternate;
+        }}
+        .wave-bar:nth-child(1) {{ animation-delay: 0.0s; }}
+        .wave-bar:nth-child(2) {{ animation-delay: 0.15s; }}
+        .wave-bar:nth-child(3) {{ animation-delay: 0.3s; }}
+        .wave-bar:nth-child(4) {{ animation-delay: 0.45s; }}
+        .wave-bar:nth-child(5) {{ animation-delay: 0.6s; }}
+        .wave-bar:nth-child(6) {{ animation-delay: 0.45s; }}
+        .wave-bar:nth-child(7) {{ animation-delay: 0.3s; }}
+        .wave-bar:nth-child(8) {{ animation-delay: 0.15s; }}
+        .wave-bar:nth-child(9) {{ animation-delay: 0.0s; }}
+        
+        @keyframes wavePulse {{
+          0% {{ height: 5px; }}
+          100% {{ height: 26px; }}
+        }}
+
+        .transcript-screen {{
+          background: rgba(10, 14, 23, 0.85);
+          border: 1px solid rgba(255, 255, 255, 0.06);
+          border-radius: 10px;
+          padding: 12px 14px;
+          min-height: 52px;
+          max-height: 75px;
+          overflow-y: auto;
+          font-size: 13px;
+          line-height: 1.45;
+          color: #cbd5e1;
+          margin-bottom: 14px;
+        }}
+        .live-preview {{
           color: #38bdf8;
           font-style: italic;
-          margin-top: 6px;
-          min-height: 20px;
         }}
-        .walkie-controls {{
+
+        .controls-row {{
           display: flex;
+          align-items: center;
           gap: 12px;
           flex-wrap: wrap;
-          align-items: center;
         }}
         .btn {{
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 8px;
+          gap: 6px;
+          font-size: 13px;
           font-weight: 600;
-          font-size: 14px;
-          padding: 10px 18px;
-          border-radius: 12px;
+          padding: 9px 18px;
+          border-radius: 10px;
           border: none;
           cursor: pointer;
           transition: all 0.2s ease;
         }}
-        .btn-ai-speak {{
-          background: linear-gradient(135deg, #2563eb, #1d4ed8);
-          color: white;
+        .btn-listen {{
+          background: rgba(37, 99, 235, 0.2);
+          color: #60a5fa;
+          border: 1px solid rgba(59, 130, 246, 0.4);
         }}
-        .btn-ai-speak:hover {{
-          background: linear-gradient(135deg, #3b82f6, #2563eb);
-          transform: translateY(-2px);
+        .btn-listen:hover {{
+          background: rgba(37, 99, 235, 0.35);
+          color: #ffffff;
         }}
-        .btn-push-to-talk {{
-          background: linear-gradient(135deg, #ef4444, #dc2626);
-          color: white;
-          font-size: 15px;
-          padding: 12px 24px;
-          box-shadow: 0 4px 14px rgba(239, 68, 68, 0.4);
+        .btn-mic {{
+          background: linear-gradient(135deg, #0284c7, #0369a1);
+          color: #ffffff;
+          box-shadow: 0 2px 10px rgba(2, 132, 199, 0.3);
         }}
-        .btn-push-to-talk.recording {{
-          background: linear-gradient(135deg, #10b981, #059669);
-          box-shadow: 0 0 18px rgba(16, 185, 129, 0.6);
-          animation: micPulse 1s infinite;
+        .btn-mic:hover {{
+          background: linear-gradient(135deg, #0ea5e9, #0284c7);
+          transform: translateY(-1px);
         }}
-        @keyframes micPulse {{
+        .btn-mic.recording {{
+          background: linear-gradient(135deg, #dc2626, #b91c1c);
+          box-shadow: 0 0 14px rgba(239, 68, 68, 0.5);
+          animation: pulseMic 1.2s infinite;
+        }}
+        @keyframes pulseMic {{
           0% {{ transform: scale(1); }}
-          50% {{ transform: scale(1.04); }}
+          50% {{ transform: scale(1.02); }}
           100% {{ transform: scale(1); }}
         }}
         .btn-copy {{
-          background: #334155;
-          color: #e2e8f0;
-          font-size: 13px;
+          background: rgba(51, 65, 85, 0.5);
+          color: #94a3b8;
+          border: 1px solid rgba(255, 255, 255, 0.05);
+          font-size: 12px;
+          padding: 8px 14px;
         }}
         .btn-copy:hover {{
-          background: #475569;
+          background: rgba(51, 65, 85, 0.8);
+          color: #f1f5f9;
         }}
-        .instruction-bar {{
-          font-size: 12px;
-          color: #94a3b8;
+        .hint-bar {{
+          font-size: 11px;
+          color: #64748b;
           margin-top: 10px;
+          display: flex;
+          align-items: center;
+          gap: 6px;
         }}
       </style>
     </head>
     <body>
-      <div class="walkie-container">
-        <div class="walkie-header">
-          <div class="walkie-channel">
-            <div class="channel-dot" id="statusDot"></div>
-            <span>WALKIE-TALKIE MODE // CHANNEL 1</span>
+      <div class="console-card">
+        <div class="console-header">
+          <div class="channel-info">
+            <div class="status-dot" id="statusDot"></div>
+            <span>Adaptive Audio Link • Ch-1</span>
           </div>
-          <span style="font-size: 12px; color: #94a3b8;">AI Voice: Active</span>
+          <div class="status-badge" id="statusBadge">Ready</div>
         </div>
 
-        <div class="walkie-screen">
-          <div class="screen-badge" id="speakerLabel">🎙️ AI Interviewer</div>
-          <div id="statusMessage" style="color: #cbd5e1;">Click "🔊 Hear Question" or press Push-to-Talk to respond.</div>
-          <div class="live-transcript" id="liveTranscript"></div>
+        <!-- Animated Waveform -->
+        <div class="waveform-container" id="waveContainer">
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
         </div>
 
-        <div class="walkie-controls">
-          <button class="btn btn-ai-speak" id="btnSpeak">
-            🔊 Hear Question Out Loud
+        <div class="transcript-screen" id="transcriptScreen">
+          <span id="screenPrompt" style="color: #64748b;">Click "🔊 Hear Question" or tap "🎙️ Speak Answer" to talk...</span>
+          <span class="live-preview" id="liveText"></span>
+        </div>
+
+        <div class="controls-row">
+          <button class="btn btn-listen" id="btnListen">
+            🔊 Hear Question
           </button>
-          
-          <button class="btn btn-push-to-talk" id="btnMic">
-            🎙️ Hold / Tap to Speak (Walkie-Talkie)
+
+          <button class="btn btn-mic" id="btnMic">
+            🎙️ Push to Talk / Speak
           </button>
 
           <button class="btn btn-copy" id="btnCopy" style="display: none;">
-            📋 Copy Spoken Answer
+            📋 Copy to Input
           </button>
         </div>
 
-        <div class="instruction-bar">
-          💡 <b>Tip:</b> Click <b>Hear Question</b> to listen. When ready, click <b>Tap to Speak</b>, speak your answer into your mic, and click again to finish. Your transcribed answer will be pasted into the box below!
+        <div class="hint-bar">
+          <span>💡 <b>Voice Tip:</b> Spoken words appear in real-time and auto-sync into your answer box below for review.</span>
         </div>
       </div>
 
@@ -197,73 +255,74 @@ def render_walkie_talkie_widget(
         const candidateName = {escaped_name};
         const autoPlay = {"true" if auto_speak else "false"};
 
-        const btnSpeak = document.getElementById('btnSpeak');
+        const btnListen = document.getElementById('btnListen');
         const btnMic = document.getElementById('btnMic');
         const btnCopy = document.getElementById('btnCopy');
-        const liveTranscript = document.getElementById('liveTranscript');
-        const statusMessage = document.getElementById('statusMessage');
-        const speakerLabel = document.getElementById('speakerLabel');
+        const screenPrompt = document.getElementById('screenPrompt');
+        const liveText = document.getElementById('liveText');
+        const statusBadge = document.getElementById('statusBadge');
         const statusDot = document.getElementById('statusDot');
+        const waveContainer = document.getElementById('waveContainer');
 
         let isRecording = false;
         let recognition = null;
-        let accumulatedTranscript = "";
+        let accumulated = "";
 
-        // Web Audio Chirp Generator for Walkie-Talkie Radio effect
-        function playChirp(freq1, freq2) {{
+        // Web Audio Radio Beep
+        function playChirp(f1, f2) {{
           try {{
             const ctx = new (window.AudioContext || window.webkitAudioContext)();
             const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.frequency.setValueAtTime(freq1, ctx.currentTime);
-            osc.frequency.exponentialRampToValueAtTime(freq2, ctx.currentTime + 0.08);
-            gain.gain.setValueAtTime(0.15, ctx.currentTime);
-            gain.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+            const g = ctx.createGain();
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.frequency.setValueAtTime(f1, ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(f2, ctx.currentTime + 0.07);
+            g.gain.setValueAtTime(0.12, ctx.currentTime);
+            g.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 0.09);
             osc.start(ctx.currentTime);
-            osc.stop(ctx.currentTime + 0.1);
+            osc.stop(ctx.currentTime + 0.09);
           }} catch(e) {{}}
         }}
 
         // Text-to-Speech
         function speakQuestion() {{
-          if (!('speechSynthesis' in window)) {{
-            alert("Sorry, your browser doesn't support Text-to-Speech.");
-            return;
-          }}
+          if (!('speechSynthesis' in window)) return;
           window.speechSynthesis.cancel();
-          playChirp(800, 1200);
+          playChirp(750, 1100);
 
-          const utterance = new SpeechSynthesisUtterance(questionText);
-          utterance.rate = 1.0;
-          utterance.pitch = 1.0;
+          const utt = new SpeechSynthesisUtterance(questionText);
+          utt.rate = 1.0;
+          utt.pitch = 1.0;
 
           const voices = window.speechSynthesis.getVoices();
-          const englishVoice = voices.find(v => v.lang.startsWith('en')) || voices[0];
-          if (englishVoice) utterance.voice = englishVoice;
+          const enVoice = voices.find(v => v.lang.startsWith('en')) || voices[0];
+          if (enVoice) utt.voice = enVoice;
 
-          speakerLabel.innerText = "🔊 AI Interviewer Speaking...";
-          speakerLabel.style.background = "#2563eb";
-          statusDot.style.backgroundColor = "#38bdf8";
-          statusDot.style.boxShadow = "0 0 10px #38bdf8";
+          statusBadge.innerText = "AI Speaking...";
+          statusBadge.style.background = "rgba(59, 130, 246, 0.2)";
+          statusBadge.style.color = "#60a5fa";
+          statusDot.style.background = "#3b82f6";
+          statusDot.style.boxShadow = "0 0 10px #3b82f6";
+          waveContainer.className = "waveform-container active";
 
-          utterance.onend = () => {{
-            playChirp(1200, 800);
-            speakerLabel.innerText = "✅ Over to you!";
-            speakerLabel.style.background = "#10b981";
-            statusDot.style.backgroundColor = "#10b981";
+          utt.onend = () => {{
+            playChirp(1100, 750);
+            statusBadge.innerText = "Ready • Your Turn";
+            statusBadge.style.background = "rgba(16, 185, 129, 0.2)";
+            statusBadge.style.color = "#34d399";
+            statusDot.style.background = "#10b981";
             statusDot.style.boxShadow = "0 0 8px #10b981";
+            waveContainer.className = "waveform-container";
           }};
 
-          window.speechSynthesis.speak(utterance);
+          window.speechSynthesis.speak(utt);
         }}
 
-        // Speech Recognition (Push-to-Talk)
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-        if (SpeechRecognition) {{
-          recognition = new SpeechRecognition();
+        // Speech Recognition Setup
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRec) {{
+          recognition = new SpeechRec();
           recognition.continuous = true;
           recognition.interimResults = true;
           recognition.lang = 'en-US';
@@ -271,93 +330,95 @@ def render_walkie_talkie_widget(
           recognition.onstart = () => {{
             isRecording = true;
             btnMic.classList.add('recording');
-            btnMic.innerText = "🛑 Stop & Finish Speaking";
-            speakerLabel.innerText = "🎙️ You Are Speaking (Live)...";
-            speakerLabel.style.background = "#ef4444";
-            statusMessage.innerText = "Listening to your answer. Speak clearly...";
-            playChirp(700, 1400);
+            btnMic.innerText = "🛑 Stop & Finish";
+            statusBadge.innerText = "Listening...";
+            statusBadge.style.background = "rgba(239, 68, 68, 0.2)";
+            statusBadge.style.color = "#f87171";
+            statusDot.style.background = "#ef4444";
+            statusDot.style.boxShadow = "0 0 10px #ef4444";
+            waveContainer.className = "waveform-container recording";
+            screenPrompt.innerText = "";
+            playChirp(600, 1300);
           }};
 
-          recognition.onresult = (event) => {{
+          recognition.onresult = (ev) => {{
+            statusBadge.innerText = "Transcribing...";
             let interim = "";
-            let final = "";
-            for (let i = event.resultIndex; i < event.results.length; ++i) {{
-              if (event.results[i].isFinal) {{
-                accumulatedTranscript += " " + event.results[i][0].transcript;
+            let finalT = "";
+            for (let i = ev.resultIndex; i < ev.results.length; ++i) {{
+              if (ev.results[i].isFinal) {{
+                accumulated += " " + ev.results[i][0].transcript;
               }} else {{
-                interim += event.results[i][0].transcript;
+                interim += ev.results[i][0].transcript;
               }}
             }}
-            liveTranscript.innerText = (accumulatedTranscript + " " + interim).trim();
+            const fullText = (accumulated + " " + interim).trim();
+            liveText.innerText = fullText;
             btnCopy.style.display = "inline-flex";
 
-            // Attempt to sync into parent Streamlit text area if accessible
+            // Sync to parent document text area
             try {{
-              const parentDoc = window.parent.document;
-              const textareas = parentDoc.querySelectorAll('textarea');
+              const pDoc = window.parent.document;
+              const textareas = pDoc.querySelectorAll('textarea');
               if (textareas.length > 0) {{
-                const targetArea = textareas[textareas.length - 1];
-                targetArea.value = (accumulatedTranscript + " " + interim).trim();
-                targetArea.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                const ta = textareas[textareas.length - 1];
+                ta.value = fullText;
+                ta.dispatchEvent(new Event('input', {{ bubbles: true }}));
               }}
             }} catch(err) {{}}
           }};
 
-          recognition.onerror = (event) => {{
-            console.error("Speech recognition error:", event.error);
-            speakerLabel.innerText = "⚠️ Microphone Error";
-            statusMessage.innerText = "Error: " + event.error + ". You can also type your answer below.";
+          recognition.onerror = (e) => {{
+            console.warn("Speech error:", e.error);
             isRecording = false;
             btnMic.classList.remove('recording');
-            btnMic.innerText = "🎙️ Hold / Tap to Speak (Walkie-Talkie)";
+            btnMic.innerText = "🎙️ Push to Talk / Speak";
+            statusBadge.innerText = "Microphone Error";
+            waveContainer.className = "waveform-container";
           }};
 
           recognition.onend = () => {{
             isRecording = false;
             btnMic.classList.remove('recording');
-            btnMic.innerText = "🎙️ Hold / Tap to Speak (Walkie-Talkie)";
-            speakerLabel.innerText = "📻 Roger that! Answer captured.";
-            speakerLabel.style.background = "#10b981";
-            playChirp(1400, 700);
+            btnMic.innerText = "🎙️ Push to Talk / Speak";
+            statusBadge.innerText = "Answer Captured";
+            statusBadge.style.background = "rgba(16, 185, 129, 0.2)";
+            statusBadge.style.color = "#34d399";
+            statusDot.style.background = "#10b981";
+            waveContainer.className = "waveform-container";
+            playChirp(1300, 600);
           }};
         }} else {{
-          btnMic.innerText = "⚠️ Speech Recognition Not Supported in this browser";
+          btnMic.innerText = "⚠️ Voice Not Supported";
           btnMic.disabled = true;
         }}
 
-        btnSpeak.addEventListener('click', speakQuestion);
+        btnListen.addEventListener('click', speakQuestion);
 
         btnMic.addEventListener('click', () => {{
           if (!recognition) return;
           if (!isRecording) {{
-            accumulatedTranscript = "";
-            liveTranscript.innerText = "";
-            try {{
-              recognition.start();
-            }} catch(e) {{
-              console.log(e);
-            }}
+            accumulated = "";
+            liveText.innerText = "";
+            try {{ recognition.start(); }} catch(e) {{}}
           }} else {{
             recognition.stop();
           }}
         }});
 
         btnCopy.addEventListener('click', () => {{
-          const text = liveTranscript.innerText;
-          if (text) {{
-            navigator.clipboard.writeText(text);
-            btnCopy.innerText = "✅ Copied to Clipboard!";
-            setTimeout(() => {{
-              btnCopy.innerText = "📋 Copy Spoken Answer";
-            }}, 2000);
+          if (liveText.innerText) {{
+            navigator.clipboard.writeText(liveText.innerText);
+            btnCopy.innerText = "✅ Synced!";
+            setTimeout(() => {{ btnCopy.innerText = "📋 Copy to Input"; }}, 2000);
           }}
         }});
 
         if (autoPlay) {{
-          setTimeout(speakQuestion, 600);
+          setTimeout(speakQuestion, 500);
         }}
       </script>
     </body>
     </html>
     """
-    components.html(html_code, height=270, scrolling=False)
+    components.html(html_code, height=230, scrolling=False)

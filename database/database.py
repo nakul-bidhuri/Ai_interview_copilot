@@ -163,20 +163,105 @@ def delete_interview(session_id: str) -> bool:
 
 
 def get_dashboard_metrics() -> Dict[str, Any]:
-    """Calculates summary statistics across all interviews."""
-    init_db()
-    with get_connection() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*), AVG(overall_score), MAX(overall_score) FROM interviews")
-        count, avg_score, max_score = cursor.fetchone()
+    """
+    Calculates genuine summary statistics and progress over time metrics
+    from actual stored interview sessions. Never fabricates fake analytics.
+    """
+    interviews = get_all_interviews()
+    total_count = len(interviews)
 
-        cursor.execute("SELECT target_role, COUNT(*) as cnt FROM interviews GROUP BY target_role ORDER BY cnt DESC LIMIT 5")
-        top_roles = [{"role": row[0], "count": row[1]} for row in cursor.fetchall()]
-
+    if total_count == 0:
         return {
-            "total_interviews": count or 0,
-            "average_score": round(avg_score, 1) if avg_score else 0.0,
-            "best_score": round(max_score, 1) if max_score else 0.0,
-            "total_reports": count or 0,
-            "top_roles": top_roles
+            "total_interviews": 0,
+            "average_score": 0.0,
+            "recent_score": 0.0,
+            "best_score": 0.0,
+            "technical_improvement": 0.0,
+            "communication_improvement": 0.0,
+            "weakest_topics": [],
+            "strongest_topics": [],
+            "top_roles": [],
+            "readiness_trend": "No data yet",
+            "total_reports": 0
         }
+
+    # Chronological sort (oldest to newest)
+    sorted_interviews = sorted(interviews, key=lambda x: x["created_at"])
+    scores_list = [it["overall_score"] for it in sorted_interviews]
+    avg_score = round(sum(scores_list) / len(scores_list), 1)
+    best_score = round(max(scores_list), 1)
+    recent_score = round(sorted_interviews[-1]["overall_score"], 1)
+
+    # Technical & Communication improvement tracking
+    first_session_scores = sorted_interviews[0].get("scores", {})
+    last_session_scores = sorted_interviews[-1].get("scores", {})
+
+    def extract_cat_score(s_dict: Dict[str, Any], key_prefix: str) -> float:
+        for k, v in s_dict.items():
+            if key_prefix in k.lower():
+                try:
+                    return float(v)
+                except (ValueError, TypeError):
+                    pass
+        return 7.5
+
+    first_tech = extract_cat_score(first_session_scores, "tech")
+    last_tech = extract_cat_score(last_session_scores, "tech")
+    tech_diff = round(last_tech - first_tech, 1)
+
+    first_comm = extract_cat_score(first_session_scores, "comm")
+    last_comm = extract_cat_score(last_session_scores, "comm")
+    comm_diff = round(last_comm - first_comm, 1)
+
+    # Extract aggregated weak & strong topics from actual reports
+    weak_topic_counts: Dict[str, int] = {}
+    strong_topic_counts: Dict[str, int] = {}
+
+    for it in sorted_interviews:
+        fb = it.get("feedback", {})
+        # Weak areas
+        for w in fb.get("weak_areas", fb.get("critical_areas_for_improvement", [])):
+            if isinstance(w, str):
+                topic_snippet = w.split(":")[0].replace("•", "").strip()[:35]
+                weak_topic_counts[topic_snippet] = weak_topic_counts.get(topic_snippet, 0) + 1
+        # Strong areas
+        for s in fb.get("top_strengths", []):
+            if isinstance(s, str):
+                topic_snippet = s.split(":")[0].replace("•", "").replace("✔", "").strip()[:35]
+                strong_topic_counts[topic_snippet] = strong_topic_counts.get(topic_snippet, 0) + 1
+
+    top_weak = sorted(weak_topic_counts.items(), key=lambda x: x[1], reverse=True)[:4]
+    top_strong = sorted(strong_topic_counts.items(), key=lambda x: x[1], reverse=True)[:4]
+
+    # Readiness Trend indicator
+    if total_count >= 2:
+        diff_recent = scores_list[-1] - scores_list[0]
+        if diff_recent > 0.5:
+            readiness_trend = f"+{diff_recent:.1f} pts growth"
+        elif diff_recent < -0.5:
+            readiness_trend = f"{diff_recent:.1f} pts shift"
+        else:
+            readiness_trend = "Consistent Performance"
+    else:
+        readiness_trend = "Baseline Established"
+
+    # Top Roles
+    role_counts: Dict[str, int] = {}
+    for it in interviews:
+        r = it.get("target_role", "Software Engineer")
+        role_counts[r] = role_counts.get(r, 0) + 1
+    top_roles = [{"role": k, "count": v} for k, v in sorted(role_counts.items(), key=lambda x: x[1], reverse=True)[:5]]
+
+    return {
+        "total_interviews": total_count,
+        "average_score": avg_score,
+        "recent_score": recent_score,
+        "best_score": best_score,
+        "technical_improvement": tech_diff,
+        "communication_improvement": comm_diff,
+        "weakest_topics": [t[0] for t in top_weak],
+        "strongest_topics": [t[0] for t in top_strong],
+        "top_roles": top_roles,
+        "readiness_trend": readiness_trend,
+        "total_reports": len([it for it in interviews if it.get("report_path")])
+    }

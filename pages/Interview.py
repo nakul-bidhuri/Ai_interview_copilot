@@ -5,14 +5,16 @@ from pathlib import Path
 from datetime import datetime
 
 from utils.resume_parser import extract_text_from_pdf, parse_resume
-from ai.interviewer import generate_interview_plan, generate_walkie_reaction
+from ai.adaptive_engine import SessionContext
+from ai.question_generator import generate_adaptive_question
+from ai.coaching import evaluate_answer_realtime
 from ai.evaluator import evaluate_interview
 from database.database import save_interview
 from utils.pdf_generator import generate_interview_pdf, get_pdf_bytes
 from utils.audio_walkie_talkie import render_walkie_talkie_widget
 
 st.set_page_config(
-    page_title="Live Interview Studio | AI Interview Copilot Pro",
+    page_title="Adaptive AI Interview Studio | AI Interview Copilot Pro",
     page_icon="🎙️",
     layout="wide"
 )
@@ -25,59 +27,52 @@ if css_file.exists():
 
 # Initialize Session State
 if "interview_stage" not in st.session_state:
-    st.session_state.interview_stage = "SETUP"  # SETUP, BRIEFING, LIVE, EVALUATION
-if "session_id" not in st.session_state:
-    st.session_state.session_id = str(uuid.uuid4())
-if "resume_data" not in st.session_state:
-    st.session_state.resume_data = {}
-if "interview_plan" not in st.session_state:
-    st.session_state.interview_plan = {}
-if "current_q_index" not in st.session_state:
-    st.session_state.current_q_index = 0
-if "transcript" not in st.session_state:
-    st.session_state.transcript = []
+    st.session_state.interview_stage = "SETUP"  # SETUP, LIVE, EVALUATION
+if "session_context" not in st.session_state:
+    st.session_state.session_context = None
 if "eval_result" not in st.session_state:
     st.session_state.eval_result = {}
-if "last_reaction" not in st.session_state:
-    st.session_state.last_reaction = None
 if "pdf_path" not in st.session_state:
     st.session_state.pdf_path = None
+if "current_question_state" not in st.session_state:
+    st.session_state.current_question_state = "answering"  # answering, reviewed, retrying
+if "active_answer_buffer" not in st.session_state:
+    st.session_state.active_answer_buffer = ""
+if "new_q_warning" not in st.session_state:
+    st.session_state.new_q_warning = None
 
 
-# Helper to reset
 def reset_interview():
     st.session_state.interview_stage = "SETUP"
-    st.session_state.session_id = str(uuid.uuid4())
-    st.session_state.resume_data = {}
-    st.session_state.interview_plan = {}
-    st.session_state.current_q_index = 0
-    st.session_state.transcript = []
+    st.session_state.session_context = None
     st.session_state.eval_result = {}
-    st.session_state.last_reaction = None
     st.session_state.pdf_path = None
+    st.session_state.current_question_state = "answering"
+    st.session_state.active_answer_buffer = ""
+    st.session_state.new_q_warning = None
     st.rerun()
 
 
 # ==========================================
-# STAGE 1: CANDIDATE & RESUME SETUP
+# STAGE 1: ADAPTIVE SETUP & CONFIGURATION
 # ==========================================
 if st.session_state.interview_stage == "SETUP":
-    st.markdown("<div class='main-title'>🎙️ AI Walkie-Talkie Interview Studio</div>", unsafe_allow_html=True)
-    st.markdown("<div class='subtitle'>Upload your resume, select your target role, and let our AI interviewer prepare a custom mock session.</div>", unsafe_allow_html=True)
+    st.markdown("<div class='main-title'>🎙️ Professional Adaptive AI Interview Coach</div>", unsafe_allow_html=True)
+    st.markdown("<div class='subtitle'>Tailored to your resume • Real-time coaching • Adaptive difficulty • Unlimited practice</div>", unsafe_allow_html=True)
 
     col_setup, col_info = st.columns([1.6, 1], gap="large")
 
     with col_setup:
-        st.markdown("### 📄 Step 1: Upload Your Resume")
+        st.markdown("### 📄 1. Candidate Resume")
         uploaded_file = st.file_uploader(
             "Upload Resume (PDF or TXT format)",
             type=["pdf", "txt"],
-            help="AI will parse your projects, skills, and experience to generate tailored questions."
+            help="AI will parse your projects, skills, and experience to generate personalized questions."
         )
 
         sample_resume_btn = st.checkbox("Or use sample software engineering student resume for quick practice", value=False)
 
-        st.markdown("### 🎯 Step 2: Target Role & Interview Parameters")
+        st.markdown("### 🎯 2. Interview Track & Mode")
         c1, c2 = st.columns(2)
         with c1:
             target_role = st.selectbox(
@@ -93,33 +88,62 @@ if st.session_state.interview_stage == "SETUP":
                     "Product Manager / Analyst"
                 ]
             )
-            experience_level = st.selectbox(
-                "Experience Level",
-                ["Fresher / Final Year Student", "Junior Developer (1-2 Years)", "Mid-Level Engineer (3-5 Years)", "Career Switcher / Transitioning"]
+            interview_mode = st.selectbox(
+                "Interview Mode",
+                [
+                    "Mixed Interview (Recommended)",
+                    "Technical Mastery",
+                    "HR / Behavioral (STAR Focus)",
+                    "Project Deep Dive",
+                    "Resume Deep Dive",
+                    "Practice / Learning Mode (High Coaching)",
+                    "Pressure Interview (Challenging Edge Cases)"
+                ],
+                help="Adapts the types of questions and coaching style to your interview goal."
+            )
+            session_duration_mode = st.selectbox(
+                "Session Duration / Target",
+                [
+                    "Quick Practice (5 Questions)",
+                    "15-minute Session (~8 Questions)",
+                    "30-minute Session (~14 Questions)",
+                    "45-minute Session (~20 Questions)",
+                    "Unlimited Practice (End anytime manually)"
+                ]
             )
 
         with c2:
             target_company = st.text_input("Target Company (Optional)", placeholder="e.g. Google, Amazon, Microsoft, Startup")
+            starting_difficulty = st.selectbox(
+                "Starting Difficulty",
+                ["Beginner", "Intermediate", "Advanced"],
+                index=0,
+                help="The AI will adaptively promote or simplify difficulty based on how you answer."
+            )
+            experience_level = st.selectbox(
+                "Experience Level",
+                ["Fresher / College Student", "Junior Developer (1-2 Years)", "Mid-Level Engineer (3-5 Years)", "Career Switcher / Transitioning"]
+            )
             grace_years = st.number_input(
-                "Grace / Gap Years to Address (if any)",
+                "Grace / Career Gap Years to Address",
                 min_value=0,
                 max_value=10,
                 value=0,
-                help="If you took a career gap or graduation delay, the AI will constructively teach you how to explain it with confidence!"
+                help="If you had an academic or career delay, the coach will train you to explain it with high confidence."
             )
 
         persona = st.selectbox(
             "Interviewer Persona & Style",
             [
-                "Professional & Encouraging Tech Lead (Recommended)",
+                "Professional & Encouraging Tech Lead",
                 "Friendly HR & Culture Specialist",
-                "Strict FAANG Bar Raiser (Challenging)",
+                "Strict FAANG Bar Raiser",
                 "Startup Founder / CTO"
             ]
         )
 
         st.write("")
-        if st.button("🚀 Analyze Resume & Prepare Interview", type="primary", use_container_width=True):
+        if st.button("🚀 Initialize Adaptive Interview Room", type="primary", use_container_width=True):
             raw_text = ""
             filename = "Sample_Resume.txt"
 
@@ -157,72 +181,58 @@ if st.session_state.interview_stage == "SETUP":
                 - Certified in Full Stack Python Development.
                 """
             else:
-                st.warning("Please upload a resume or check 'use sample software engineering student resume' to proceed.")
+                st.warning("Please upload a resume or select the sample resume to begin.")
                 st.stop()
 
-            with st.spinner("🔍 Parsing resume and analyzing skills & projects..."):
+            with st.spinner("🔍 Analyzing resume & establishing candidate profile..."):
                 parsed = parse_resume(raw_text)
-                # Store user configurations
-                st.session_state.resume_data = parsed
-                st.session_state.resume_filename = filename
-                st.session_state.target_role = target_role
-                st.session_state.target_company = target_company
-                st.session_state.experience_level = experience_level
-                st.session_state.grace_years = grace_years or parsed.get("detected_grace_years", 0)
-                st.session_state.persona = persona
+                detected_grace = grace_years or parsed.get("detected_grace_years", 0)
 
-            with st.spinner("🤖 AI is crafting customized interview questions based on your background..."):
-                plan = generate_interview_plan(
-                    resume_data=parsed,
+                # Initialize SessionContext
+                session_id = str(uuid.uuid4())
+                ctx = SessionContext(
+                    session_id=session_id,
+                    candidate_name=parsed.get("candidate_name", "Candidate"),
                     target_role=target_role,
                     target_company=target_company,
                     experience_level=experience_level,
-                    grace_years=st.session_state.grace_years,
+                    grace_years=detected_grace,
                     persona=persona,
+                    interview_mode=interview_mode,
+                    session_duration_mode=session_duration_mode,
+                    starting_difficulty=starting_difficulty,
+                    resume_data=parsed
+                )
+
+            with st.spinner("🤖 AI Coach is crafting your first tailored question..."):
+                first_q = generate_adaptive_question(
+                    context=ctx,
+                    request_new_question=False,
                     api_key=st.session_state.get("api_key"),
                     provider=st.session_state.get("llm_provider", "gemini")
                 )
-                st.session_state.interview_plan = plan
-                st.session_state.interview_stage = "BRIEFING"
+                ctx.add_question(first_q)
+                st.session_state.session_context = ctx
+                st.session_state.current_question_state = "answering"
+                st.session_state.interview_stage = "LIVE"
                 st.rerun()
 
     with col_info:
         st.markdown(
             """
             <div class="card" style="text-align: left;">
-              <h3 style="color: #38bdf8;">✨ Why This Platform?</h3>
-              <p style="color: #cbd5e1; font-size: 14px;">
-                Most students get rejected not because of lack of knowledge, but due to 
-                <b>nervousness, unprepared resume answers, and struggling to explain career gaps</b>.
+              <h3 style="color: #38bdf8;">🧠 How Adaptive Coaching Works</h3>
+              <p style="color: #cbd5e1; font-size: 13.5px; line-height: 1.5;">
+                Unlike fixed quizzes, this platform listens to your exact answers, adapts future questions, 
+                and provides immediate feedback so you learn while practicing:
               </p>
-              <div style="margin-top: 15px;">
-                <div class="pill-badge pill-blue">📄 Resume-Deep Parsing</div>
-                <div class="pill-badge pill-green">📻 Walkie-Talkie Voice Mode</div>
-                <div class="pill-badge pill-purple">⏳ Grace Years Coaching</div>
-                <div class="pill-badge pill-amber">📊 Model Answers & PDF Report</div>
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        st.write("")
-        st.markdown(
-            """
-            <div class="feature-box">
-              <div class="feature-title">🎙️ Walkie-Talkie Voice Experience</div>
-              <div class="feature-desc">
-                Just like a real phone screening or technical interview round, the AI speaks its question out loud. 
-                You press <b>Push-to-Talk</b> to speak your answer, and receive real-time audio interaction!
-              </div>
-            </div>
-
-            <div class="feature-box">
-              <div class="feature-title">💡 Grace Years & Gap Handling</div>
-              <div class="feature-desc">
-                Took time off or had gap years? Don't worry. The platform coaches you on positive framing, 
-                confidence statements, and showcasing continuous learning.
-              </div>
+              <ul style="color: #94a3b8; font-size: 13px; line-height: 1.6; padding-left: 18px; margin-top: 10px;">
+                <li><b>No Fixed Limits:</b> Practice in 5-question bursts, timed rounds, or unlimited mode.</li>
+                <li><b>Smart Follow-ups:</b> The AI asks conversational follow-ups on your projects and stack choices.</li>
+                <li><b>Try Again (Retry):</b> Rework any answer with guidance to see measurable improvement.</li>
+                <li><b>New Question Option:</b> Switch questions without penalty if you get stuck.</li>
+                <li><b>Adaptive Difficulty:</b> Automatically scales from Beginner to Advanced as you excel.</li>
+              </ul>
             </div>
             """,
             unsafe_allow_html=True
@@ -230,253 +240,298 @@ if st.session_state.interview_stage == "SETUP":
 
 
 # ==========================================
-# STAGE 2: BRIEFING & ROADMAP
-# ==========================================
-elif st.session_state.interview_stage == "BRIEFING":
-    st.markdown("<div class='main-title'>📋 Interview Briefing & Strategy</div>", unsafe_allow_html=True)
-    st.markdown("<div class='subtitle'>Review your profile summary and interview plan before entering the live voice room.</div>", unsafe_allow_html=True)
-
-    plan = st.session_state.interview_plan
-    resume = st.session_state.resume_data
-
-    col_prof, col_questions = st.columns([1, 1.5], gap="large")
-
-    with col_prof:
-        st.markdown("### 👤 Candidate Profile Detected")
-        st.write(f"**Name:** {resume.get('candidate_name', 'Candidate')}")
-        st.write(f"**Target Role:** {st.session_state.target_role}")
-        st.write(f"**Target Company:** {st.session_state.target_company or 'Standard Tech Firm'}")
-        st.write(f"**Identified Grace/Gap Years:** {st.session_state.grace_years} year(s)")
-
-        st.markdown("#### 🛠️ Skills Identified:")
-        skills = resume.get("skills", [])
-        if skills:
-            pills = " ".join([f"<span class='pill-badge pill-blue'>{s}</span>" for s in skills[:12]])
-            st.markdown(f"<div>{pills}</div>", unsafe_allow_html=True)
-        else:
-            st.info("Core software development and general computer science skills.")
-
-        st.markdown("#### ⏳ Grace Years / Gap Advice:")
-        st.info(plan.get("detected_grace_years_analysis", "Remember to frame any career gap positively around self-learning and project building."))
-
-    with col_questions:
-        st.markdown("### 🎯 Your Custom Interview Roadmap")
-        questions = plan.get("questions", [])
-        for q in questions:
-            q_id = q.get("id", 1)
-            q_type = q.get("type", "Interview Question")
-            q_text = q.get("question", "")
-            q_hint = q.get("hint_for_candidate", "")
-
-            with st.expander(f"**Question {q_id}: {q_type}**", expanded=(q_id == 1)):
-                st.markdown(f"**Question:** *\"{q_text}\"*")
-                st.caption(f"💡 **Tip on how to answer:** {q_hint}")
-
-        st.write("")
-        c_back, c_start = st.columns(2)
-        with c_back:
-            if st.button("⬅ Adjust Setup", use_container_width=True):
-                st.session_state.interview_stage = "SETUP"
-                st.rerun()
-        with c_start:
-            if st.button("🎙️ Enter Walkie-Talkie Interview Room", type="primary", use_container_width=True):
-                st.session_state.interview_stage = "LIVE"
-                st.session_state.current_q_index = 0
-                st.session_state.transcript = []
-                st.session_state.last_reaction = None
-                st.rerun()
-
-
-# ==========================================
-# STAGE 3: LIVE WALKIE-TALKIE INTERVIEW ROOM
+# STAGE 2: LIVE ADAPTIVE INTERVIEW STUDIO
 # ==========================================
 elif st.session_state.interview_stage == "LIVE":
-    questions = st.session_state.interview_plan.get("questions", [])
-    total_q = len(questions)
-    curr_idx = st.session_state.current_q_index
+    ctx: SessionContext = st.session_state.session_context
+    if not ctx or not ctx.questions:
+        st.warning("No active session found. Returning to setup.")
+        reset_interview()
 
-    if curr_idx >= total_q:
-        # Move to evaluation
-        st.session_state.interview_stage = "EVALUATION"
-        st.rerun()
+    curr_q = ctx.get_current_question()
+    q_id = curr_q.get("id", 1)
+    q_topic = curr_q.get("topic", "General")
+    q_type = curr_q.get("type", "Question")
+    q_diff = curr_q.get("difficulty", ctx.current_difficulty)
+    q_text = curr_q.get("question", "")
+    q_focus = curr_q.get("focus", "")
+    q_hint = curr_q.get("hint_for_candidate", "")
+    attempts = curr_q.get("attempts", [])
+    attempt_count = len(attempts)
 
-    curr_question_obj = questions[curr_idx]
-    q_id = curr_question_obj.get("id", curr_idx + 1)
-    q_type = curr_question_obj.get("type", "Technical / Behavioral")
-    q_text = curr_question_obj.get("question", "")
-    q_focus = curr_question_obj.get("focus", "")
-    q_hint = curr_question_obj.get("hint_for_candidate", "")
+    # 1. Top Bar: Restrained, Professional Console Header
+    h_col1, h_col2, h_col3, h_col4 = st.columns([1.5, 1.2, 1.2, 1.1])
+    with h_col1:
+        st.markdown(f"**🎯 {ctx.target_role}**")
+        st.caption(f"Mode: `{ctx.interview_mode}`")
+    with h_col2:
+        diff_color = "#10b981" if q_diff == "Beginner" else ("#0284c7" if q_diff == "Intermediate" else "#a855f7")
+        st.markdown(f"**Difficulty:** <span style='color: {diff_color}; font-weight: bold;'>{q_diff}</span>", unsafe_allow_html=True)
+        st.caption(f"Track: {ctx.session_duration_mode.split('(')[0].strip()}")
+    with h_col3:
+        target_q = ctx.get_target_question_count()
+        progress_label = f"Question #{len(ctx.questions)}" + (f" of ~{target_q}" if target_q else "")
+        st.markdown(f"**{progress_label}**")
+        st.caption(f"Elapsed: ⏱️ {ctx.get_elapsed_formatted()}")
+    with h_col4:
+        if st.button("🛑 End Session & Review", type="secondary", use_container_width=True):
+            st.session_state.interview_stage = "EVALUATION"
+            st.rerun()
 
-    # Top Bar: Progress and Persona
-    prog_col1, prog_col2, prog_col3 = st.columns([2, 1, 1])
-    with prog_col1:
-        st.markdown(f"### 📻 Live Interview Room — Question {curr_idx + 1} of {total_q}")
-        progress_val = (curr_idx) / total_q
-        st.progress(progress_val)
-    with prog_col2:
-        st.markdown(f"**Interviewer:** `{st.session_state.persona.split('(')[0].strip()}`")
-        st.caption(f"Role: {st.session_state.target_role}")
-    with prog_col3:
-        if st.button("🛑 Exit & Reset", help="Abort current interview"):
-            reset_interview()
+    st.markdown("<hr style='border: 0; border-top: 1px solid rgba(255,255,255,0.08); margin: 8px 0 16px 0;'>", unsafe_allow_html=True)
 
-    # Previous question reaction banner if available
-    if st.session_state.last_reaction:
-        rx = st.session_state.last_reaction
-        st.markdown(
-            f"""
-            <div style="background: rgba(16, 185, 129, 0.15); border-left: 4px solid #10b981; padding: 12px 18px; border-radius: 10px; margin-bottom: 15px;">
-              <span style="color: #34d399; font-weight: bold;">💬 Interviewer Reaction:</span>
-              <p style="margin: 4px 0 0 0; color: #f1f5f9; font-size: 14px;">"{rx.get('greeting_reaction', '')} {rx.get('follow_up_note', '')}"</p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+    # Secondary Info & Warning if applicable
+    if st.session_state.new_q_warning:
+        st.info(st.session_state.new_q_warning)
+        st.session_state.new_q_warning = None
 
-    # Question Banner
+    # 2. Main Question Card & Audio Widget
     st.markdown(
         f"""
         <div class="question-banner">
-          <div class="question-meta">{q_type} • FOCUS: {q_focus}</div>
+          <div class="question-meta">{q_topic.upper()} • {q_type.upper()} • FOCUS: {q_focus}</div>
           <div class="question-text">"{q_text}"</div>
         </div>
         """,
         unsafe_allow_html=True
     )
 
-    # Walkie-Talkie Component
+    # Walkie-Talkie Console
     render_walkie_talkie_widget(
         current_question=q_text,
-        candidate_name=st.session_state.resume_data.get("candidate_name", "Candidate"),
-        interviewer_persona=st.session_state.persona,
+        candidate_name=ctx.candidate_name,
+        interviewer_persona=ctx.persona,
         auto_speak=True
     )
 
     st.write("")
 
-    # Candidate Spoken / Typed Answer Container
-    st.markdown("#### 🎙️ Your Spoken Answer (Over the Walkie-Talkie)")
-    with st.expander("💡 Pro Tip: How to put up your answer", expanded=False):
-        st.info(q_hint)
+    # ==========================================
+    # SUB-STATE A: CANDIDATE ANSWERING
+    # ==========================================
+    if st.session_state.current_question_state in ("answering", "retrying"):
+        is_retry = (st.session_state.current_question_state == "retrying") or (attempt_count > 0)
+        attempt_label = f"Attempt #{attempt_count + 1}" if is_retry else "First Attempt"
 
-    student_answer = st.text_area(
-        "Spoken transcript appears here in real-time (you can also edit or type manually):",
-        value="",
-        height=140,
-        placeholder="Click '🎙️ Tap to Speak' above and speak your answer. Your live words will appear here...",
-        key=f"candidate_answer_{curr_idx}"
-    )
+        st.markdown(f"#### 🎙️ Your Spoken Answer ({attempt_label})")
+        with st.expander("💡 Pro Tip: How to structure this answer", expanded=False):
+            st.info(q_hint)
 
-    col_sub1, col_sub2 = st.columns([2, 1])
+        candidate_answer_input = st.text_area(
+            "Spoken transcript appears here in real-time (you can also edit or type directly):",
+            value=st.session_state.active_answer_buffer,
+            height=130,
+            placeholder="Click '🎙️ Push to Talk / Speak' above and speak your answer. Your words will appear here...",
+            key=f"text_input_{q_id}_{attempt_count}"
+        )
 
-    with col_sub1:
-        submit_btn = st.button("🚀 Transmit Answer (Over & Out)", type="primary", use_container_width=True)
+        # Control Row
+        c_sub, c_new, c_hint = st.columns([1.8, 1.2, 1])
 
-    with col_sub2:
-        skip_btn = st.button("⏩ Skip this question", use_container_width=True)
+        with c_sub:
+            submit_label = "🚀 Submit Retry Answer" if is_retry else "🚀 Transmit Answer (Over & Out)"
+            if st.button(submit_label, type="primary", use_container_width=True):
+                final_answer = candidate_answer_input.strip()
+                if not final_answer:
+                    st.warning("Please speak or type your answer before transmitting.")
+                else:
+                    with st.spinner("🧠 AI Interview Coach is analyzing your answer in real-time..."):
+                        prev_attempt = attempts[-1] if attempts else None
+                        coaching = evaluate_answer_realtime(
+                            question_obj=curr_q,
+                            answer=final_answer,
+                            attempt_number=attempt_count + 1,
+                            previous_attempt=prev_attempt,
+                            context=ctx.to_dict(),
+                            api_key=st.session_state.get("api_key"),
+                            provider=st.session_state.get("llm_provider", "gemini")
+                        )
+                        ctx.record_attempt(final_answer, coaching)
+                        st.session_state.current_question_state = "reviewed"
+                        st.session_state.active_answer_buffer = ""
+                        st.rerun()
 
-    if submit_btn or skip_btn:
-        final_answer = student_answer.strip() if submit_btn else "Candidate skipped this question."
+        with c_new:
+            # "New Question" replaces "Skip Question"
+            if st.button("🔄 Request New Question", use_container_width=True, help="Don't know this question? Request another question testing the same competency without penalty."):
+                if ctx.new_question_count_for_current >= ctx.max_new_questions_per_topic:
+                    st.session_state.new_q_warning = "⚠️ You have reached the replacement limit for this specific topic. Give this question your best try!"
+                    st.rerun()
+                else:
+                    ctx.new_question_count_for_current += 1
+                    with st.spinner("🔄 Generating an alternative question testing the same competency..."):
+                        new_q = generate_adaptive_question(
+                            context=ctx,
+                            request_new_question=True,
+                            api_key=st.session_state.get("api_key"),
+                            provider=st.session_state.get("llm_provider", "gemini")
+                        )
+                        ctx.add_question(new_q)
+                        st.session_state.current_question_state = "answering"
+                        st.session_state.active_answer_buffer = ""
+                        st.rerun()
 
-        with st.spinner("📻 AI Interviewer is listening, taking notes, and responding..."):
-            reaction = generate_walkie_reaction(
-                candidate_name=st.session_state.resume_data.get("candidate_name", "Candidate"),
-                question=q_text,
-                candidate_answer=final_answer,
-                persona=st.session_state.persona,
-                question_idx=curr_idx + 1,
-                total_questions=total_q,
-                api_key=st.session_state.get("api_key"),
-                provider=st.session_state.get("llm_provider", "gemini")
-            )
+    # ==========================================
+    # SUB-STATE B: REVIEWED & REAL-TIME COACHING
+    # ==========================================
+    elif st.session_state.current_question_state == "reviewed":
+        latest_attempt = attempts[-1] if attempts else {}
+        coaching = latest_attempt.get("coaching", {})
+        att_num = latest_attempt.get("attempt_number", 1)
+        score_val = coaching.get("score", 7.0)
 
-            # Store in transcript
-            st.session_state.transcript.append({
-                "id": q_id,
-                "type": q_type,
-                "question": q_text,
-                "answer": final_answer,
-                "reaction": reaction
-            })
+        # Coaching Card
+        st.markdown(
+            f"""
+            <div style="background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 14px; padding: 20px; margin: 15px 0;">
+              <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px; margin-bottom: 12px;">
+                <div>
+                  <span style="font-size: 16px; font-weight: bold; color: #38bdf8;">🎯 AI Coach Feedback • Attempt #{att_num}</span>
+                  <span style="font-size: 13px; color: #94a3b8; margin-left: 8px;">(Topic: {q_topic})</span>
+                </div>
+                <div>
+                  <span style="font-size: 22px; font-weight: 800; color: #10b981;">{score_val}</span>
+                  <span style="font-size: 13px; color: #94a3b8;">/ 10</span>
+                </div>
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
 
-            st.session_state.last_reaction = reaction
-            st.session_state.current_q_index += 1
+        # Retry Comparison Badge if applicable
+        comparison = coaching.get("attempt_comparison", "")
+        if comparison and att_num > 1:
+            st.success(f"📈 **Improvement Recognized:** {comparison}")
 
-            if st.session_state.current_q_index >= total_q:
-                st.session_state.interview_stage = "EVALUATION"
+        # Feedback Columns
+        c_good, c_imp = st.columns(2, gap="medium")
+        with c_good:
+            st.markdown("##### 🟢 What was good:")
+            for g in coaching.get("what_was_good", ["Solid understanding demonstrated."]):
+                st.markdown(f"• {g}")
 
-            st.rerun()
+        with c_imp:
+            st.markdown("##### 🟡 What could be improved:")
+            for imp in coaching.get("what_could_be_improved", ["Add more technical depth."]):
+                st.markdown(f"• {imp}")
+
+        # Missing concepts & structure
+        missing = coaching.get("what_was_missing", [])
+        if missing:
+            st.markdown("##### 🔴 What was missing or omitted:")
+            for m in missing:
+                st.markdown(f"• *{m}*")
+
+        formula = coaching.get("how_to_structure", "")
+        if formula:
+            st.info(f"📐 **Winning Structure Formula:** {formula}")
+
+        st.write("")
+        st.markdown("<hr style='border: 0; border-top: 1px solid rgba(255,255,255,0.08); margin: 12px 0;'>", unsafe_allow_html=True)
+
+        # Next Step Actions: "Try Again" vs "Next Question"
+        col_retry, col_next = st.columns(2, gap="large")
+
+        with col_retry:
+            if st.button("🔁 Try Again (Retry This Question)", type="secondary", use_container_width=True, help="Practice makes perfect! Re-answer applying the feedback above."):
+                ctx.total_retries += 1
+                st.session_state.current_question_state = "retrying"
+                st.session_state.active_answer_buffer = ""
+                st.rerun()
+
+        with col_next:
+            if st.button("➡️ Proceed to Next Question", type="primary", use_container_width=True):
+                # Check if session should naturally conclude
+                if ctx.is_time_or_count_reached():
+                    st.session_state.interview_stage = "EVALUATION"
+                    st.rerun()
+                else:
+                    with st.spinner("🤖 AI Interviewer is preparing the next adaptive question..."):
+                        next_q = generate_adaptive_question(
+                            context=ctx,
+                            request_new_question=False,
+                            api_key=st.session_state.get("api_key"),
+                            provider=st.session_state.get("llm_provider", "gemini")
+                        )
+                        ctx.add_question(next_q)
+                        st.session_state.current_question_state = "answering"
+                        st.session_state.active_answer_buffer = ""
+                        st.rerun()
 
 
 # ==========================================
-# STAGE 4: POST-INTERVIEW COMPREHENSIVE EVALUATION
+# STAGE 3: POST-INTERVIEW COMPREHENSIVE EVALUATION
 # ==========================================
 elif st.session_state.interview_stage == "EVALUATION":
+    ctx: SessionContext = st.session_state.session_context
+
     st.markdown("<div class='main-title'>🏆 Comprehensive Interview Performance Report</div>", unsafe_allow_html=True)
-    st.markdown("<div class='subtitle'>Detailed scorecard, model answers, and coaching to help you ace your real interviews!</div>", unsafe_allow_html=True)
+    st.markdown("<div class='subtitle'>Detailed scorecard, retry improvements, questions struggled with, and personalized next steps.</div>", unsafe_allow_html=True)
 
     # Run evaluation if not already done
-    if not st.session_state.eval_result:
-        with st.spinner("🧠 Executive AI Hiring Director is evaluating your complete interview transcript..."):
+    if not st.session_state.eval_result and ctx:
+        with st.spinner("🧠 Executive AI Hiring Director is evaluating your complete adaptive session..."):
             eval_data = evaluate_interview(
-                candidate_name=st.session_state.resume_data.get("candidate_name", "Candidate"),
-                target_role=st.session_state.target_role,
-                target_company=st.session_state.target_company,
-                experience_level=st.session_state.experience_level,
-                grace_years=st.session_state.grace_years,
-                resume_summary=st.session_state.resume_data.get("projects_summary", ""),
-                transcript=st.session_state.transcript,
+                candidate_name=ctx.candidate_name,
+                target_role=ctx.target_role,
+                target_company=ctx.target_company,
+                experience_level=ctx.experience_level,
+                grace_years=ctx.grace_years,
+                resume_summary=ctx.resume_data.get("projects_summary", ""),
+                transcript=ctx.questions,
                 api_key=st.session_state.get("api_key"),
-                provider=st.session_state.get("llm_provider", "gemini")
+                provider=st.session_state.get("llm_provider", "gemini"),
+                session_context=ctx
             )
             st.session_state.eval_result = eval_data
 
             # Generate PDF
             pdf_path = generate_interview_pdf(
-                session_id=st.session_state.session_id,
-                candidate_name=st.session_state.resume_data.get("candidate_name", "Candidate"),
-                target_role=st.session_state.target_role,
-                target_company=st.session_state.target_company,
-                experience_level=st.session_state.experience_level,
-                grace_years=st.session_state.grace_years,
-                overall_score=eval_data.get("overall_score", 8.0),
+                session_id=ctx.session_id,
+                candidate_name=ctx.candidate_name,
+                target_role=ctx.target_role,
+                target_company=ctx.target_company,
+                experience_level=ctx.experience_level,
+                grace_years=ctx.grace_years,
+                overall_score=eval_data.get("overall_score", 8.2),
                 scores=eval_data.get("scores", {}),
                 feedback=eval_data,
-                transcript=st.session_state.transcript
+                transcript=ctx.questions
             )
             st.session_state.pdf_path = pdf_path
 
             # Save in SQLite Database
             save_interview(
-                session_id=st.session_state.session_id,
-                candidate_name=st.session_state.resume_data.get("candidate_name", "Candidate"),
-                target_role=st.session_state.target_role,
-                target_company=st.session_state.target_company,
-                experience_level=st.session_state.experience_level,
-                grace_years=st.session_state.grace_years,
-                interviewer_persona=st.session_state.persona,
-                resume_filename=st.session_state.get("resume_filename", ""),
-                resume_summary=st.session_state.resume_data.get("projects_summary", ""),
-                overall_score=eval_data.get("overall_score", 8.0),
+                session_id=ctx.session_id,
+                candidate_name=ctx.candidate_name,
+                target_role=ctx.target_role,
+                target_company=ctx.target_company,
+                experience_level=ctx.experience_level,
+                grace_years=ctx.grace_years,
+                interviewer_persona=ctx.persona,
+                resume_filename=ctx.resume_data.get("candidate_name", "Resume") + ".pdf",
+                resume_summary=ctx.resume_data.get("projects_summary", ""),
+                overall_score=eval_data.get("overall_score", 8.2),
                 scores=eval_data.get("scores", {}),
-                transcript=st.session_state.transcript,
+                transcript=ctx.questions,
                 feedback=eval_data,
                 report_path=pdf_path
             )
 
     eval_data = st.session_state.eval_result
-    overall = eval_data.get("overall_score", 8.0)
+    overall = eval_data.get("overall_score", 8.2)
     verdict = eval_data.get("readiness_verdict", "Interview Ready")
     scores = eval_data.get("scores", {})
 
-    # 1. Top Highlights
+    # 1. Highlights & Score Card
     top1, top2 = st.columns([1, 2], gap="large")
 
     with top1:
         st.markdown(
             f"""
             <div class="card">
-              <h3>Overall Interview Score</h3>
+              <h3>Interview Readiness Score</h3>
               <div class="score-big">{overall:.1f} <span style="font-size: 22px; color: #94a3b8;">/ 10</span></div>
               <div style="margin-top: 10px;">
                 <span class="pill-badge pill-green" style="font-size: 14px;">{verdict}</span>
@@ -487,7 +542,6 @@ elif st.session_state.interview_stage == "EVALUATION":
         )
 
         st.write("")
-        # PDF Download Button
         if st.session_state.pdf_path and Path(st.session_state.pdf_path).exists():
             pdf_bytes = get_pdf_bytes(st.session_state.pdf_path)
             st.download_button(
@@ -503,78 +557,86 @@ elif st.session_state.interview_stage == "EVALUATION":
             reset_interview()
 
     with top2:
-        st.markdown("### 📊 Competency Breakdown")
+        st.markdown("### 📊 Core Competencies Evaluated")
         sc1, sc2, sc3 = st.columns(3)
         with sc1:
-            st.metric("Technical Depth", f"{scores.get('technical_depth', 8.0):.1f} / 10")
+            st.metric("Technical Knowledge", f"{scores.get('technical_knowledge', 8.0):.1f} / 10")
             st.metric("Problem Solving", f"{scores.get('problem_solving', 8.0):.1f} / 10")
+            st.metric("Resume Mastery", f"{scores.get('resume_knowledge', 8.5):.1f} / 10")
         with sc2:
-            st.metric("Communication Clarity", f"{scores.get('communication_clarity', 8.0):.1f} / 10")
-            st.metric("STAR Alignment", f"{scores.get('star_method_alignment', 7.5):.1f} / 10")
+            st.metric("Communication Clarity", f"{scores.get('communication', 8.2):.1f} / 10")
+            st.metric("Answer Structure", f"{scores.get('answer_structure', 8.0):.1f} / 10")
         with sc3:
-            st.metric("Confidence & Delivery", f"{scores.get('confidence_delivery', 8.0):.1f} / 10")
-            st.metric("Grace Years Handling", "Strong" if st.session_state.grace_years > 0 else "N/A")
+            st.metric("Confidence & Delivery", f"{scores.get('confidence', 8.0):.1f} / 10")
+            st.metric("Behavioral Performance", f"{scores.get('behavioral_performance', 7.8):.1f} / 10")
 
     st.write("")
     st.divider()
 
-    # 2. Strengths & Improvements
-    c_str, c_imp = st.columns(2, gap="medium")
-
-    with c_str:
-        st.markdown("### 💪 Your Top Strengths")
-        for s in eval_data.get("top_strengths", []):
-            st.success(f"✔ **{s}**")
-
-    with c_imp:
-        st.markdown("### 🎯 Critical Areas to Improve Before Real Interview")
-        for imp in eval_data.get("critical_areas_for_improvement", []):
-            st.warning(f"⚡ **{imp}**")
-
-    # 3. Grace & Gap Years Masterclass
-    st.write("")
-    st.markdown("### ⏳ Grace Years & Gap Handling Masterclass")
-    gy = eval_data.get("grace_years_coaching", {})
-    if isinstance(gy, dict):
-        st.markdown(f"**Interviewer Coaching Analysis:** {gy.get('analysis', '')}")
+    # 2. Most Improved Answer Highlight
+    most_imp = eval_data.get("most_improved_answer")
+    if most_imp and isinstance(most_imp, dict) and most_imp.get("question"):
+        st.markdown("### 🚀 Most Improved Answer Spotlight")
         st.markdown(
             f"""
-            <div style="background: rgba(0, 114, 255, 0.12); border-left: 4px solid #0072ff; padding: 15px 20px; border-radius: 10px; margin: 12px 0;">
-              <span style="color: #38bdf8; font-weight: bold; font-size: 13px;">🎯 YOUR EXACT POWER STATEMENT TO SAY IN INTERVIEWS:</span>
-              <p style="margin: 6px 0 0 0; color: #ffffff; font-size: 15px; font-style: italic;">
-                "{gy.get('power_statement', 'During my gap period, I focused on disciplined upskilling and building production-grade projects.')}"
-              </p>
+            <div style="background: rgba(16, 185, 129, 0.12); border-left: 4px solid #10b981; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px;">
+              <span style="color: #34d399; font-weight: bold; font-size: 14px;">🌟 {most_imp.get('topic', 'Key Question')}</span>
+              <p style="margin: 4px 0 8px 0; color: #ffffff; font-size: 15px; font-weight: 600;">"{most_imp.get('question', '')}"</p>
+              <div style="font-size: 13.5px; color: #cbd5e1; line-height: 1.5;">
+                <b>Improvement Analysis:</b> {most_imp.get('improvement_analysis', 'Demonstrated clear growth from initial answer to second attempt.')}
+              </div>
             </div>
             """,
             unsafe_allow_html=True
         )
 
-    # 4. Question-by-Question Review with Model Answers
-    st.write("")
-    st.markdown("### 📝 Question-by-Question Critique & Model Answers")
-    st.caption("Compare what you said with how an elite engineer would answer the question.")
+    # 3. Strengths vs Weaknesses
+    c_str, c_weak = st.columns(2, gap="medium")
+    with c_str:
+        st.markdown("### 💪 Key Strengths")
+        for s in eval_data.get("top_strengths", []):
+            st.success(f"✔ **{s}**")
 
-    reviews = eval_data.get("questions_review", [])
-    for idx, rev in enumerate(reviews, 1):
-        with st.expander(f"**Q{idx}: {rev.get('question', f'Question {idx}')}** (Score: {rev.get('score', 8.0)}/10)", expanded=(idx == 1)):
-            st.markdown(f"**Interviewer Critique:** {rev.get('feedback', '')}")
+    with c_weak:
+        st.markdown("### ⚠️ Areas for Targeted Polish")
+        for w in eval_data.get("weak_areas", []):
+            st.warning(f"⚡ **{w}**")
+
+    # 4. Questions Struggled With
+    struggled = eval_data.get("questions_struggled_with", [])
+    if struggled:
+        st.write("")
+        st.markdown("### 🧗 Questions Struggled With & How to Recover")
+        for item in struggled:
+            if isinstance(item, dict):
+                st.info(f"**{item.get('topic', 'Question')}:** {item.get('question', '')}\n\n*How to master this:* {item.get('reason', '')}")
+
+    # 5. Concepts to Revise & Actionable Next Steps
+    st.write("")
+    c_rev, c_plan = st.columns(2, gap="medium")
+    with c_rev:
+        st.markdown("### 📚 Key Concepts to Revise")
+        for c in eval_data.get("concepts_to_revise", []):
+            st.markdown(f"• **{c}**")
+
+    with c_plan:
+        st.markdown("### 🚀 Personalized Next Interview Plan")
+        for step in eval_data.get("personalized_next_interview_plan", []):
+            st.markdown(f"✔ **{step}**")
+
+    # 6. Grace Years Coaching
+    if ctx and ctx.grace_years > 0:
+        st.write("")
+        st.markdown("### ⏳ Grace Years & Career Gap Strategy")
+        gy = eval_data.get("grace_years_coaching", {})
+        if isinstance(gy, dict):
+            st.markdown(f"**Coach Analysis:** {gy.get('analysis', '')}")
             st.markdown(
                 f"""
-                <div style="background: rgba(30, 41, 59, 0.7); border: 1px solid #334155; padding: 12px 16px; border-radius: 8px; margin-top: 8px;">
-                  <span style="color: #38bdf8; font-weight: 600;">💎 Model Answer (How to Answer Like a Pro):</span>
-                  <p style="margin: 6px 0 0 0; color: #e2e8f0; font-size: 14px;">"{rev.get('model_answer', '')}"</p>
+                <div style="background: rgba(0, 114, 255, 0.12); border-left: 4px solid #0072ff; padding: 14px 18px; border-radius: 8px; margin: 10px 0;">
+                  <span style="color: #38bdf8; font-weight: bold; font-size: 13px;">🎯 Recommended Script to Say:</span>
+                  <p style="margin: 4px 0 0 0; color: #ffffff; font-style: italic; font-size: 14px;">"{gy.get('power_statement', '')}"</p>
                 </div>
                 """,
                 unsafe_allow_html=True
             )
-
-    # 5. Interviewer Etiquette Masterclass
-    st.write("")
-    st.markdown("### 🎓 How to Deal with Tough Interviewers (Tactical Guide)")
-    tips = eval_data.get("interviewer_masterclass_tips", [
-        "If you don't know the exact answer, explain your reasoning process: 'I haven't encountered that specific edge case yet, but here is how I would troubleshoot it logically...'",
-        "Use the STAR technique (Situation, Task, Action, Result) for all scenario questions.",
-        "Always prepare 2 thoughtful questions to ask the interviewer at the end of the round."
-    ])
-    for t in tips:
-        st.info(f"💡 {t}")

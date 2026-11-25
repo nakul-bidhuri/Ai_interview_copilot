@@ -73,9 +73,19 @@ else:
                     if transcript:
                         for q_idx, item in enumerate(transcript, 1):
                             q_text = item.get("question", "")
-                            ans_text = item.get("answer", "")
-                            st.markdown(f"**Q{q_idx}:** *{q_text}*")
-                            st.markdown(f"**Your Answer:** *\"{ans_text}\"*")
+                            topic = item.get("topic", "Question")
+                            st.markdown(f"**Q{q_idx} ({topic}):** *{q_text}*")
+                            
+                            attempts = item.get("attempts", [])
+                            if attempts:
+                                for att in attempts:
+                                    att_num = att.get("attempt_number", 1)
+                                    att_ans = att.get("answer", "")
+                                    att_score = att.get("coaching", {}).get("score", 7.0)
+                                    st.markdown(f"**Attempt {att_num} (Score: {att_score}/10):** *\"{att_ans}\"*")
+                            else:
+                                ans_text = item.get("answer", "")
+                                st.markdown(f"**Answer:** *\"{ans_text}\"*")
                             st.divider()
                     else:
                         st.write("No transcript recorded.")
