@@ -13,7 +13,7 @@ from ai.coaching import evaluate_answer_realtime
 from ai.evaluator import evaluate_interview
 from ai.llm import transcribe_audio_bytes
 from utils.pdf_generator import generate_interview_pdf, get_pdf_bytes
-from utils.audio_walkie_talkie import render_walkie_talkie_widget
+from utils.answer_component_wrapper import render_answer_box
 
 # Initialize Database
 init_db()
@@ -381,14 +381,6 @@ elif st.session_state.app_stage == "LIVE":
         st.caption(f"🎯 {q_topic.upper()} • {q_type.upper()} • FOCUS: {q_focus}")
         st.markdown(f"### \"{q_text}\"")
 
-    # Audio Walkie-Talkie Console (Question Audio Playback)
-    render_walkie_talkie_widget(
-        current_question=q_text,
-        candidate_name=ctx.candidate_name,
-        interviewer_persona=ctx.persona,
-        auto_speak=True
-    )
-
     st.write("")
 
     # ==========================================
@@ -399,43 +391,17 @@ elif st.session_state.app_stage == "LIVE":
         attempt_label = f"Attempt #{attempt_count + 1}" if is_retry else "First Attempt"
 
         st.markdown(f"#### 🎙️ Your Answer ({attempt_label})")
-        with st.expander("💡 Pro Tip: How to structure this answer", expanded=False):
-            st.info(q_hint)
 
-        # 1. Native Audio Input
-        audio_record = st.audio_input(
-            "🎙️ Speak Your Answer (Click below to record from microphone):",
-            key=f"audio_mic_{q_id}_{attempt_count}"
-        )
-        if audio_record is not None:
-            audio_hash = f"{q_id}_{attempt_count}_{audio_record.size}"
-            if st.session_state.get("last_transcribed_hash") != audio_hash:
-                with st.spinner("🎧 Transcribing your spoken answer via AI..."):
-                    trans_text = transcribe_audio_bytes(
-                        audio_record.read(),
-                        mime_type=audio_record.type or "audio/wav",
-                        api_key=st.session_state.get("api_key")
-                    )
-                    if trans_text and trans_text.upper() != "SILENT":
-                        st.session_state.user_typed_answer = trans_text
-                        st.session_state.last_transcribed_hash = audio_hash
-                        st.rerun()
-
-        # 2. Candidate Answer Text Area
-        ans_input = st.text_area(
-            "Spoken transcript appears here (you can also edit or type directly):",
-            value=st.session_state.user_typed_answer,
-            height=125,
-            placeholder="Click the microphone above to speak, or type your answer directly here...",
-            key=f"ans_box_{q_id}_{attempt_count}"
+        # Clean, unified Answer Box with Speak / Stop and Submit buttons
+        ans_event = render_answer_box(
+            key=f"ans_box_{q_id}_{attempt_count}",
+            default_text=st.session_state.user_typed_answer
         )
 
-        c_submit, c_alt = st.columns([1.6, 1.2])
-
-        with c_submit:
-            submit_label = "🚀 Submit Retry Answer & Compare" if is_retry else "🚀 Submit Answer & Get Coaching"
-            if st.button(submit_label, type="primary", use_container_width=True):
-                clean_ans = ans_input.strip() or st.session_state.user_typed_answer.strip()
+        if ans_event and isinstance(ans_event, dict):
+            action = ans_event.get("action")
+            if action == "submit":
+                clean_ans = ans_event.get("text", "").strip()
                 if not clean_ans:
                     st.warning("⚠️ Please speak into the mic or type your answer before submitting.")
                 else:
@@ -453,12 +419,9 @@ elif st.session_state.app_stage == "LIVE":
                         ctx.record_attempt(clean_ans, coaching)
                         st.session_state.current_q_state = "reviewed"
                         st.session_state.user_typed_answer = ""
-                        st.session_state.last_transcribed_hash = None
                         st.rerun()
 
-        with c_alt:
-            # "New Question" replaces "Skip Question" with zero penalty!
-            if st.button("🔄 Request New Question", use_container_width=True, help="Don't know this question? Request another question testing the same competency without penalty."):
+            elif action == "new_question":
                 if ctx.new_question_count_for_current >= ctx.max_new_questions_per_topic:
                     st.session_state.new_q_notice = "⚠️ Replacement limit reached for this specific topic. Give it your best try!"
                     st.rerun()
@@ -474,7 +437,27 @@ elif st.session_state.app_stage == "LIVE":
                         ctx.add_question(alt_q)
                         st.session_state.current_q_state = "answering"
                         st.session_state.user_typed_answer = ""
-                        st.session_state.last_transcribed_hash = None
+                        st.rerun()
+
+        # Keyboard fallback expander (collapsed by default)
+        with st.expander("⌨️ Optional: Standard Text Input Fallback", expanded=False):
+            fallback_text = st.text_area("Type your answer here:", key=f"fb_ans_{q_id}_{attempt_count}", height=90)
+            if st.button("Submit Typed Text", key=f"fb_sub_{q_id}_{attempt_count}"):
+                if fallback_text.strip():
+                    with st.spinner("🧠 Analyzing answer..."):
+                        prev_attempt = attempts[-1] if attempts else None
+                        coaching = evaluate_answer_realtime(
+                            question_obj=curr_q,
+                            answer=fallback_text.strip(),
+                            attempt_number=attempt_count + 1,
+                            previous_attempt=prev_attempt,
+                            context=ctx.to_dict(),
+                            api_key=st.session_state.get("api_key"),
+                            provider=st.session_state.get("llm_provider", "gemini")
+                        )
+                        ctx.record_attempt(fallback_text.strip(), coaching)
+                        st.session_state.current_q_state = "reviewed"
+                        st.session_state.user_typed_answer = ""
                         st.rerun()
 
     # ==========================================
