@@ -232,7 +232,7 @@ def render_walkie_talkie_widget(
         </div>
 
         <div class="hint-bar">
-          💡 <b>Tip:</b> Click <b>Push to Talk</b> to speak your answer. Your speech appears live above and auto-copies into the answer box below.
+          💡 <b>Tip:</b> Listen to the question with "Hear Question". Use "Push to Talk" or click the microphone recorder below to speak and auto-transcribe your answer.
         </div>
       </div>
 

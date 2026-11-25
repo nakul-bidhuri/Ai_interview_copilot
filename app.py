@@ -11,6 +11,7 @@ from ai.adaptive_engine import SessionContext
 from ai.question_generator import generate_adaptive_question
 from ai.coaching import evaluate_answer_realtime
 from ai.evaluator import evaluate_interview
+from ai.llm import transcribe_audio_bytes
 from utils.pdf_generator import generate_interview_pdf, get_pdf_bytes
 from utils.audio_walkie_talkie import render_walkie_talkie_widget
 
@@ -46,6 +47,8 @@ if "user_typed_answer" not in st.session_state:
     st.session_state.user_typed_answer = ""
 if "new_q_notice" not in st.session_state:
     st.session_state.new_q_notice = None
+if "last_transcribed_hash" not in st.session_state:
+    st.session_state.last_transcribed_hash = None
 
 
 def reset_to_setup():
@@ -56,6 +59,7 @@ def reset_to_setup():
     st.session_state.pdf_path = None
     st.session_state.user_typed_answer = ""
     st.session_state.new_q_notice = None
+    st.session_state.last_transcribed_hash = None
     st.rerun()
 
 
@@ -241,48 +245,46 @@ elif st.session_state.app_stage == "BRIEFING":
     col_b1, col_b2 = st.columns([1.5, 1], gap="large")
 
     with col_b1:
-        st.markdown(
-            f"""
-            <div class="intro-briefing-box">
-              <span class="intro-badge">👤 CANDIDATE OVERVIEW</span>
-              <h3 style="margin: 4px 0 10px 0; color: #ffffff;">{resume.get('candidate_name', 'Candidate')}</h3>
-              <p style="color: #cbd5e1; font-size: 14px; line-height: 1.55;">
-                <b>Target Role:</b> {ctx.target_role} {f'at {ctx.target_company}' if ctx.target_company else ''}<br>
-                <b>Interview Mode:</b> {ctx.interview_mode} • <b>Difficulty:</b> {ctx.current_difficulty}<br>
-                <b>Grace / Gap Years:</b> {ctx.grace_years} year(s)
-              </p>
-              
-              <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.08); margin: 12px 0;">
-              
-              <div style="color: #38bdf8; font-weight: 600; font-size: 13.5px; margin-bottom: 4px;">🛠️ What You Have Done (Key Projects & Highlights):</div>
-              <p style="color: #cbd5e1; font-size: 13px; line-height: 1.5; white-space: pre-line;">
-                {resume.get('projects_summary', 'Demonstrated hands-on software development projects.')}
-              </p>
+        with st.container(border=True):
+            st.caption("👤 CANDIDATE OVERVIEW")
+            st.subheader(resume.get("candidate_name", "Candidate"))
+            
+            c_meta1, c_meta2 = st.columns(2)
+            with c_meta1:
+                st.markdown(f"**🎯 Target Role:** {ctx.target_role}")
+                if ctx.target_company:
+                    st.caption(f"Target Company: {ctx.target_company}")
+            with c_meta2:
+                st.markdown(f"**⚡ Mode:** `{ctx.interview_mode}`")
+                st.markdown(f"**📊 Difficulty:** `{ctx.current_difficulty}`")
+            
+            if ctx.grace_years > 0:
+                st.markdown(f"**⏳ Grace / Gap Years:** {ctx.grace_years} year(s)")
 
-              <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.08); margin: 12px 0;">
+            st.divider()
 
-              <div style="color: #34d399; font-weight: 600; font-size: 13.5px; margin-bottom: 4px;">⭐ Main Specialization & Top Qualities:</div>
-              <p style="color: #cbd5e1; font-size: 13px; line-height: 1.5;">
-                Strong foundation in core technical principles, passion for modern full-stack development, 
-                and ability to articulate system trade-offs.
-              </p>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+            st.markdown("#### 🛠️ What You Have Done (Key Projects & Highlights)")
+            projects_summary = resume.get("projects_summary", "Demonstrated hands-on software development projects.")
+            st.markdown(projects_summary)
 
+            st.divider()
+
+            st.markdown("#### ⭐ Main Specialization & Top Qualities")
+            st.markdown(
+                "• Strong foundation in core technical principles & hands-on development.  \n"
+                "• Demonstrated ability to build working solutions and articulate engineering trade-offs.  \n"
+                "• Adaptable mindset tailored for growth and immediate team contribution."
+            )
+
+        st.write("")
         curr_q = ctx.get_current_question()
         st.markdown("### 🎙️ Your Opening Interview Question:")
-        st.markdown(
-            f"""
-            <div class="question-banner">
-              <div class="question-meta">{curr_q.get('topic', 'INTRODUCTION').upper()} • OPENING ROUND</div>
-              <div class="question-text">"{curr_q.get('question', '')}"</div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+        with st.container(border=True):
+            q_topic_str = curr_q.get("topic", "INTRODUCTION").upper()
+            st.caption(f"🎯 {q_topic_str} • OPENING ROUND")
+            st.markdown(f"### \"{curr_q.get('question', '')}\"")
 
+        st.write("")
         c_edit, c_enter = st.columns(2)
         with c_edit:
             if st.button("⬅ Adjust Resume / Settings", use_container_width=True):
@@ -293,23 +295,29 @@ elif st.session_state.app_stage == "BRIEFING":
                 st.session_state.app_stage = "LIVE"
                 st.session_state.current_q_state = "answering"
                 st.session_state.user_typed_answer = ""
+                st.session_state.last_transcribed_hash = None
                 st.rerun()
 
     with col_b2:
-        st.markdown("### 🛠️ Identified Skills Taxonomy")
-        skills = resume.get("skills", [])
-        if skills:
-            pills = " ".join([f"<span class='pill-badge pill-blue'>{s}</span>" for s in skills[:15]])
-            st.markdown(f"<div>{pills}</div>", unsafe_allow_html=True)
-        else:
-            st.info("Core software development and general computing skills.")
+        with st.container(border=True):
+            st.markdown("### 🛠️ Identified Skills Taxonomy")
+            skills = resume.get("skills", [])
+            if skills:
+                st.markdown(" ".join([f"`{s}`" for s in skills[:20]]))
+            else:
+                st.info("Core software development and general computing skills.")
 
-        st.write("")
-        st.markdown("### ⏳ Grace Years Narrative")
-        if ctx.grace_years > 0:
-            st.info(f"Coach Note: Frame your {ctx.grace_years} gap year(s) around deliberate learning, portfolio creation, and mastering key tools.")
-        else:
-            st.success("Clean timeline detected with no graduation delays.")
+            st.divider()
+            st.markdown("### ⏳ Grace Years Narrative")
+            if ctx.grace_years > 0:
+                st.info(f"Coach Note: Frame your {ctx.grace_years} gap year(s) around deliberate learning, portfolio creation, and mastering key tools.")
+            else:
+                st.success("Clean timeline detected with no graduation delays.")
+            
+            st.divider()
+            st.markdown("### 💡 Interviewer Persona")
+            st.caption(f"Persona: **{ctx.persona}**")
+            st.write("Your coach will ask tailored questions based on your background, analyze your answers, and provide real-time coaching to strengthen your skills.")
 
 
 # ==============================================================================
@@ -369,17 +377,11 @@ elif st.session_state.app_stage == "LIVE":
         st.session_state.new_q_notice = None
 
     # Question Banner
-    st.markdown(
-        f"""
-        <div class="question-banner">
-          <div class="question-meta">{q_topic.upper()} • {q_type.upper()} • FOCUS: {q_focus}</div>
-          <div class="question-text">"{q_text}"</div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+    with st.container(border=True):
+        st.caption(f"🎯 {q_topic.upper()} • {q_type.upper()} • FOCUS: {q_focus}")
+        st.markdown(f"### \"{q_text}\"")
 
-    # Audio Walkie-Talkie Console
+    # Audio Walkie-Talkie Console (Question Audio Playback)
     render_walkie_talkie_widget(
         current_question=q_text,
         candidate_name=ctx.candidate_name,
@@ -396,16 +398,35 @@ elif st.session_state.app_stage == "LIVE":
         is_retry = (st.session_state.current_q_state == "retrying") or (attempt_count > 0)
         attempt_label = f"Attempt #{attempt_count + 1}" if is_retry else "First Attempt"
 
-        st.markdown(f"#### 🎙️ Your Spoken Answer ({attempt_label})")
+        st.markdown(f"#### 🎙️ Your Answer ({attempt_label})")
         with st.expander("💡 Pro Tip: How to structure this answer", expanded=False):
             st.info(q_hint)
 
-        # Candidate Answer Text Input
+        # 1. Native Audio Input
+        audio_record = st.audio_input(
+            "🎙️ Speak Your Answer (Click below to record from microphone):",
+            key=f"audio_mic_{q_id}_{attempt_count}"
+        )
+        if audio_record is not None:
+            audio_hash = f"{q_id}_{attempt_count}_{audio_record.size}"
+            if st.session_state.get("last_transcribed_hash") != audio_hash:
+                with st.spinner("🎧 Transcribing your spoken answer via AI..."):
+                    trans_text = transcribe_audio_bytes(
+                        audio_record.read(),
+                        mime_type=audio_record.type or "audio/wav",
+                        api_key=st.session_state.get("api_key")
+                    )
+                    if trans_text and trans_text.upper() != "SILENT":
+                        st.session_state.user_typed_answer = trans_text
+                        st.session_state.last_transcribed_hash = audio_hash
+                        st.rerun()
+
+        # 2. Candidate Answer Text Area
         ans_input = st.text_area(
-            "Spoken transcript appears here in real-time (you can also edit or type directly):",
+            "Spoken transcript appears here (you can also edit or type directly):",
             value=st.session_state.user_typed_answer,
             height=125,
-            placeholder="Click '🎙️ Push to Talk / Speak' above and speak your answer. Your speech will appear here...",
+            placeholder="Click the microphone above to speak, or type your answer directly here...",
             key=f"ans_box_{q_id}_{attempt_count}"
         )
 
@@ -414,7 +435,7 @@ elif st.session_state.app_stage == "LIVE":
         with c_submit:
             submit_label = "🚀 Submit Retry Answer & Compare" if is_retry else "🚀 Submit Answer & Get Coaching"
             if st.button(submit_label, type="primary", use_container_width=True):
-                clean_ans = ans_input.strip()
+                clean_ans = ans_input.strip() or st.session_state.user_typed_answer.strip()
                 if not clean_ans:
                     st.warning("⚠️ Please speak into the mic or type your answer before submitting.")
                 else:
@@ -432,6 +453,7 @@ elif st.session_state.app_stage == "LIVE":
                         ctx.record_attempt(clean_ans, coaching)
                         st.session_state.current_q_state = "reviewed"
                         st.session_state.user_typed_answer = ""
+                        st.session_state.last_transcribed_hash = None
                         st.rerun()
 
         with c_alt:
@@ -452,6 +474,7 @@ elif st.session_state.app_stage == "LIVE":
                         ctx.add_question(alt_q)
                         st.session_state.current_q_state = "answering"
                         st.session_state.user_typed_answer = ""
+                        st.session_state.last_transcribed_hash = None
                         st.rerun()
 
     # ==========================================
@@ -463,23 +486,13 @@ elif st.session_state.app_stage == "LIVE":
         att_num = latest.get("attempt_number", 1)
         score_val = coaching.get("score", 7.0)
 
-        st.markdown(
-            f"""
-            <div style="background: rgba(17, 24, 39, 0.95); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 12px; padding: 18px 22px; margin: 12px 0;">
-              <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 10px; margin-bottom: 12px;">
-                <div>
-                  <span style="font-size: 16px; font-weight: bold; color: #38bdf8;">🎯 AI Coach Feedback • Attempt #{att_num}</span>
-                  <span style="font-size: 13px; color: #94a3b8; margin-left: 8px;">({q_topic})</span>
-                </div>
-                <div>
-                  <span style="font-size: 22px; font-weight: 800; color: #10b981;">{score_val}</span>
-                  <span style="font-size: 13px; color: #94a3b8;">/ 10</span>
-                </div>
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+        with st.container(border=True):
+            cf1, cf2 = st.columns([3, 1])
+            with cf1:
+                st.markdown(f"### 🎯 AI Coach Feedback • Attempt #{att_num}")
+                st.caption(f"Topic: **{q_topic}**")
+            with cf2:
+                st.metric("Score", f"{score_val:.1f} / 10")
 
         comparison = coaching.get("attempt_comparison", "")
         if comparison and att_num > 1:
@@ -507,7 +520,7 @@ elif st.session_state.app_stage == "LIVE":
             st.info(f"📐 **Winning Structure:** {formula}")
 
         st.write("")
-        st.markdown("<hr style='border: 0; border-top: 1px solid rgba(255,255,255,0.06); margin: 10px 0;'>", unsafe_allow_html=True)
+        st.divider()
 
         col_try, col_fwd = st.columns(2, gap="large")
 
@@ -516,6 +529,7 @@ elif st.session_state.app_stage == "LIVE":
                 ctx.total_retries += 1
                 st.session_state.current_q_state = "retrying"
                 st.session_state.user_typed_answer = ""
+                st.session_state.last_transcribed_hash = None
                 st.rerun()
 
         with col_fwd:
@@ -534,6 +548,7 @@ elif st.session_state.app_stage == "LIVE":
                         ctx.add_question(next_q)
                         st.session_state.current_q_state = "answering"
                         st.session_state.user_typed_answer = ""
+                        st.session_state.last_transcribed_hash = None
                         st.rerun()
 
 
@@ -603,18 +618,10 @@ elif st.session_state.app_stage == "EVALUATION":
     top1, top2 = st.columns([1, 2], gap="large")
 
     with top1:
-        st.markdown(
-            f"""
-            <div class="card">
-              <h3>Interview Readiness Score</h3>
-              <div class="score-big">{overall:.1f} <span style="font-size: 20px; color: #94a3b8;">/ 10</span></div>
-              <div style="margin-top: 8px;">
-                <span class="pill-badge pill-green">{verdict}</span>
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+        with st.container(border=True):
+            st.subheader("Interview Readiness")
+            st.metric("Readiness Score", f"{overall:.1f} / 10")
+            st.markdown(f"**Verdict:** `{verdict}`")
 
         st.write("")
         if st.session_state.pdf_path and Path(st.session_state.pdf_path).exists():
@@ -652,18 +659,10 @@ elif st.session_state.app_stage == "EVALUATION":
     most_imp = eval_data.get("most_improved_answer")
     if most_imp and isinstance(most_imp, dict) and most_imp.get("question"):
         st.markdown("### 🌟 Most Improved Answer Spotlight")
-        st.markdown(
-            f"""
-            <div style="background: rgba(16, 185, 129, 0.1); border-left: 4px solid #10b981; border-radius: 8px; padding: 14px 18px; margin-bottom: 18px;">
-              <span style="color: #34d399; font-weight: bold; font-size: 13.5px;">🌟 {most_imp.get('topic', 'Key Question')}</span>
-              <p style="margin: 4px 0 6px 0; color: #ffffff; font-size: 14.5px; font-weight: 600;">"{most_imp.get('question', '')}"</p>
-              <div style="font-size: 13px; color: #cbd5e1; line-height: 1.5;">
-                <b>Improvement Analysis:</b> {most_imp.get('improvement_analysis', 'Showed significant progress.')}
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
+        with st.container(border=True):
+            st.caption(f"🌟 {most_imp.get('topic', 'Key Question')}")
+            st.markdown(f"**Question:** \"{most_imp.get('question', '')}\"")
+            st.info(f"**Improvement Analysis:** {most_imp.get('improvement_analysis', 'Showed significant progress.')}")
 
     # Strengths vs Weaknesses
     c_str, c_weak = st.columns(2, gap="medium")
@@ -706,15 +705,9 @@ elif st.session_state.app_stage == "EVALUATION":
         gy = eval_data.get("grace_years_coaching", {})
         if isinstance(gy, dict):
             st.markdown(f"**Coach Analysis:** {gy.get('analysis', '')}")
-            st.markdown(
-                f"""
-                <div style="background: rgba(56, 189, 248, 0.1); border-left: 4px solid #38bdf8; padding: 12px 16px; border-radius: 8px; margin: 10px 0;">
-                  <span style="color: #38bdf8; font-weight: bold; font-size: 13px;">🎯 Recommended Script to Say:</span>
-                  <p style="margin: 4px 0 0 0; color: #ffffff; font-style: italic; font-size: 13.5px;">"{gy.get('power_statement', '')}"</p>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
+            with st.container(border=True):
+                st.caption("🎯 Recommended Script to Say:")
+                st.markdown(f"*\"{gy.get('power_statement', '')}\"*")
 
 
 # ==============================================================================

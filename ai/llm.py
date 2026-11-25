@@ -55,8 +55,9 @@ def call_llm(
             
             # List of models to try in order of availability and speed
             candidate_models = [model_name] if model_name else [
-                "gemini-3.1-flash-lite",
+                "gemini-3.5-flash-lite",
                 "gemini-3.8-flash",
+                "gemini-3.1-flash-lite",
                 "gemini-flash-latest"
             ]
 
@@ -108,6 +109,59 @@ def call_llm(
 
     # 3. Intelligent Simulation Fallback (Offline / Free Mode)
     return simulate_response(prompt, system_instruction)
+
+
+def transcribe_audio_bytes(
+    audio_bytes: bytes,
+    mime_type: str = "audio/wav",
+    api_key: Optional[str] = None
+) -> str:
+    """
+    Transcribes audio bytes into text using Google Gemini multimodal speech processing.
+    """
+    if not audio_bytes or len(audio_bytes) < 100:
+        return ""
+
+    active_key = api_key or get_configured_api_key("gemini")
+    if not active_key:
+        return ""
+
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=active_key)
+        candidate_models = [
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gemini-3.1-flash-lite",
+            "gemini-flash-latest"
+        ]
+
+        clean_mime = mime_type.split(";")[0].strip() if mime_type else "audio/wav"
+        if not clean_mime.startswith("audio/"):
+            clean_mime = "audio/wav"
+
+        for model in candidate_models:
+            try:
+                response = client.models.generate_content(
+                    model=model,
+                    contents=[
+                        types.Part.from_bytes(data=audio_bytes, mime_type=clean_mime),
+                        "Transcribe the spoken speech in this audio exactly. Return only the spoken words, nothing else. If there is no speech or it is completely silent, reply with SILENT."
+                    ]
+                )
+                if response and response.text:
+                    res = response.text.strip()
+                    if res.upper() == "SILENT":
+                        return ""
+                    return res
+            except Exception as e:
+                continue
+    except Exception as e:
+        print(f"[Transcription Error] {e}")
+
+    return ""
 
 
 def simulate_response(prompt: str, system_instruction: str) -> str:
