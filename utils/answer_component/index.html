@@ -326,7 +326,7 @@
     <!-- Candidate Answer Section -->
     <div class="answer-section">
       <div class="answer-header">
-        <span>💬 Your Spoken Answer (Speak into mic or type directly):</span>
+        <span>💬 Your Spoken Answer:</span>
         <span id="charCount" style="font-size: 12px; color: #64748b;"></span>
       </div>
 
@@ -335,22 +335,22 @@
       <textarea
         id="ansText"
         class="answer-textarea"
-        placeholder="Click '🎙️ Push to Talk / Speak' below and speak your answer..."
+        placeholder="Click '🎙️ Speak' below and say your answer..."
       ></textarea>
 
       <div class="status-line" id="statusLine">
-        Ready. Click "Push to Talk / Speak" below to speak your answer, or type directly.
+        Ready. Click "🎙️ Speak" below and say your answer.
       </div>
 
       <div class="controls-row">
         <!-- Speak / Stop -->
         <button class="btn btn-mic" id="btnMic">
-          🎙️ Push to Talk / Speak
+          🎙️ Speak
         </button>
 
         <!-- Submit -->
         <button class="btn btn-submit" id="btnSubmit">
-          🚀 Transmit & Submit Answer
+          🚀 Submit Answer
         </button>
 
         <!-- New Question -->
@@ -515,32 +515,32 @@
       recognition.onerror = (e) => {
         isRecording = false;
         btnMic.className = "btn btn-mic";
-        btnMic.innerHTML = '🎙️ Push to Talk / Speak';
+        btnMic.innerHTML = '🎙️ Speak';
         waveform.className = "waveform";
         audioStatusText.innerText = "Microphone paused.";
         if (e.error !== 'no-speech') {
-          statusLine.innerText = "Microphone paused. Click 'Push to Talk' to speak.";
+          statusLine.innerText = "Microphone paused. Click 'Speak' to resume.";
         }
       };
 
       recognition.onend = () => {
         isRecording = false;
         btnMic.className = "btn btn-mic";
-        btnMic.innerHTML = '🎙️ Push to Talk / Speak';
+        btnMic.innerHTML = '🎙️ Speak';
         waveform.className = "waveform";
         statusBadge.innerText = "Captured • Ready";
         audioStatusText.innerText = "Voice answer captured.";
         playChirp(1100, 550);
         if (ansText.value.trim()) {
-          statusLine.innerHTML = '✅ <span style="color: #10b981;">Answer captured! Click <b>Transmit & Submit Answer</b> below.</span>';
+          statusLine.innerHTML = '✅ <span style="color: #10b981;">Answer captured! Click <b>Submit Answer</b> below.</span>';
         } else {
-          statusLine.innerText = "Ready. Click 'Push to Talk' to speak, or type directly.";
+          statusLine.innerText = "Ready. Click 'Speak' to say your answer.";
         }
       };
     } else {
       btnMic.innerText = "🎙️ Voice Not Supported";
       btnMic.disabled = true;
-      statusLine.innerText = "Web speech is not supported in this browser. Please type your answer above.";
+      statusLine.innerText = "Web speech is not supported in this browser.";
     }
 
     // Button: Repeat Question

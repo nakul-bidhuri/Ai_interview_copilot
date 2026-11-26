@@ -436,56 +436,6 @@ elif st.session_state.app_stage == "LIVE":
                         st.session_state.user_typed_answer = ""
                         st.rerun()
 
-        # Fallback controls if custom component returns None or in standard HTML mode
-        if ans_event is None:
-            ans_input = st.text_area(
-                "💬 Your Answer (You can edit or type directly):",
-                value=st.session_state.user_typed_answer,
-                height=110,
-                placeholder="Speak in the Walkie-Talkie above or type your answer here...",
-                key=f"fb_ans_{q_id}_{attempt_count}"
-            )
-            col_sub, col_new = st.columns([1.6, 1.2])
-            with col_sub:
-                if st.button("🚀 Transmit & Submit Answer", type="primary", use_container_width=True, key=f"btn_sub_{q_id}_{attempt_count}"):
-                    clean_ans = ans_input.strip()
-                    if not clean_ans:
-                        st.warning("⚠️ Please speak into the mic or type your answer before submitting.")
-                    else:
-                        with st.spinner("🧠 AI Interview Coach is analyzing your answer in real-time..."):
-                            prev_attempt = attempts[-1] if attempts else None
-                            coaching = evaluate_answer_realtime(
-                                question_obj=curr_q,
-                                answer=clean_ans,
-                                attempt_number=attempt_count + 1,
-                                previous_attempt=prev_attempt,
-                                context=ctx.to_dict(),
-                                api_key=st.session_state.get("api_key"),
-                                provider=st.session_state.get("llm_provider", "gemini")
-                            )
-                            ctx.record_attempt(clean_ans, coaching)
-                            st.session_state.current_q_state = "reviewed"
-                            st.session_state.user_typed_answer = ""
-                            st.rerun()
-            with col_new:
-                if st.button("🔄 Request New Question", use_container_width=True, key=f"btn_new_{q_id}_{attempt_count}"):
-                    if ctx.new_question_count_for_current >= ctx.max_new_questions_per_topic:
-                        st.session_state.new_q_notice = "⚠️ Replacement limit reached for this specific topic. Give it your best try!"
-                        st.rerun()
-                    else:
-                        ctx.new_question_count_for_current += 1
-                        with st.spinner("🔄 Generating an alternative question testing the same competency..."):
-                            alt_q = generate_adaptive_question(
-                                context=ctx,
-                                request_new_question=True,
-                                api_key=st.session_state.get("api_key"),
-                                provider=st.session_state.get("llm_provider", "gemini")
-                            )
-                            ctx.add_question(alt_q)
-                            st.session_state.current_q_state = "answering"
-                            st.session_state.user_typed_answer = ""
-                            st.rerun()
-
     # ==========================================
     # SUB-STATE: REVIEWED & REAL-TIME COACHING
     # ==========================================
