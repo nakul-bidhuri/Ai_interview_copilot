@@ -376,11 +376,6 @@ elif st.session_state.app_stage == "LIVE":
         st.info(st.session_state.new_q_notice)
         st.session_state.new_q_notice = None
 
-    # Question Banner
-    with st.container(border=True):
-        st.caption(f"🎯 {q_topic.upper()} • {q_type.upper()} • FOCUS: {q_focus}")
-        st.markdown(f"### \"{q_text}\"")
-
     st.write("")
 
     # ==========================================
@@ -390,12 +385,14 @@ elif st.session_state.app_stage == "LIVE":
         is_retry = (st.session_state.current_q_state == "retrying") or (attempt_count > 0)
         attempt_label = f"Attempt #{attempt_count + 1}" if is_retry else "First Attempt"
 
-        st.markdown(f"#### 🎙️ Your Answer ({attempt_label})")
-
-        # Clean, unified Answer Box with Speak / Stop and Submit buttons
+        # AI Walkie-Talkie Console (Question Dictation + Voice Answer + Direct Submission)
         ans_event = render_answer_box(
-            key=f"ans_box_{q_id}_{attempt_count}",
-            default_text=st.session_state.user_typed_answer
+            key=f"walkie_{q_id}_{attempt_count}",
+            question_text=q_text,
+            question_topic=f"{q_topic} • {q_type} • FOCUS: {q_focus}",
+            interviewer_persona=ctx.persona,
+            default_text=st.session_state.user_typed_answer,
+            auto_speak=True
         )
 
         if ans_event and isinstance(ans_event, dict):

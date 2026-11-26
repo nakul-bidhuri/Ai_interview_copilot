@@ -14,26 +14,161 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
       color: #f8fafc;
       overflow: hidden;
-      padding: 2px 0 10px 0;
+      padding: 4px 0 12px 0;
     }
-    .answer-card {
-      background: rgba(17, 24, 39, 0.7);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 16px 18px;
+    .walkie-card {
+      background: rgba(17, 24, 39, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 14px;
+      padding: 20px 22px;
+      box-shadow: 0 4px 25px rgba(0, 0, 0, 0.35);
     }
-    .answer-label {
-      font-size: 13.5px;
+    .console-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 10px;
+    }
+    .channel-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+      transition: all 0.3s ease;
+    }
+    .status-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.15);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      letter-spacing: 0.5px;
+      transition: all 0.2s ease;
+    }
+    
+    /* Question Display Area */
+    .question-box {
+      background: rgba(15, 23, 42, 0.85);
+      border-left: 4px solid #38bdf8;
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .question-meta {
+      font-size: 11px;
+      font-weight: 700;
+      color: #38bdf8;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .question-text {
+      font-size: 16.5px;
+      font-weight: 600;
+      color: #ffffff;
+      line-height: 1.5;
+    }
+
+    /* Waveform Audio Visualizer */
+    .audio-bar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      background: rgba(10, 15, 26, 0.6);
+      border-radius: 8px;
+      padding: 8px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .waveform {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+    }
+    .wave-bar {
+      width: 3px;
+      height: 4px;
+      background: #334155;
+      border-radius: 2px;
+      transition: all 0.2s ease;
+    }
+    .waveform.active .wave-bar {
+      background: #38bdf8;
+      animation: waveMove 0.8s ease-in-out infinite alternate;
+    }
+    .waveform.recording .wave-bar {
+      background: #10b981;
+      animation: waveMove 0.55s ease-in-out infinite alternate;
+    }
+    .wave-bar:nth-child(1) { animation-delay: 0.0s; }
+    .wave-bar:nth-child(2) { animation-delay: 0.1s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.2s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(5) { animation-delay: 0.4s; }
+    .wave-bar:nth-child(6) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(7) { animation-delay: 0.2s; }
+    .wave-bar:nth-child(8) { animation-delay: 0.1s; }
+    .wave-bar:nth-child(9) { animation-delay: 0.0s; }
+
+    @keyframes waveMove {
+      0% { height: 4px; }
+      100% { height: 19px; }
+    }
+
+    .btn-replay {
+      background: rgba(56, 189, 248, 0.12);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+    .btn-replay:hover {
+      background: rgba(56, 189, 248, 0.25);
+    }
+
+    /* Candidate Answer Area */
+    .answer-section {
+      margin-top: 10px;
+    }
+    .answer-header {
+      font-size: 13px;
       font-weight: 600;
       color: #cbd5e1;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
     .answer-textarea {
       width: 100%;
-      height: 135px;
+      height: 125px;
       background: #090d16;
       border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 8px;
@@ -57,11 +192,13 @@
       font-size: 12.5px;
       color: #94a3b8;
       min-height: 18px;
-      margin: 8px 0 10px 0;
+      margin: 8px 0 12px 0;
       display: flex;
       align-items: center;
       gap: 6px;
     }
+
+    /* Controls Row */
     .controls-row {
       display: flex;
       align-items: center;
@@ -145,39 +282,82 @@
   </style>
 </head>
 <body>
-  <div class="answer-card" id="cardContainer">
-    <div class="answer-label">
-      <span>💬 Say or type your answer here:</span>
-      <span id="charCount" style="font-size: 12px; color: #64748b; font-weight: normal;"></span>
+  <div class="walkie-card" id="cardContainer">
+    <!-- Header -->
+    <div class="console-header">
+      <div class="channel-title">
+        <div class="status-dot" id="statusDot"></div>
+        <span>📻 AI Walkie-Talkie Channel • Active</span>
+      </div>
+      <div class="status-badge" id="statusBadge">Ready</div>
     </div>
 
-    <div class="alert-banner" id="alertBanner"></div>
-
-    <textarea
-      id="ansText"
-      class="answer-textarea"
-      placeholder="Click '🎙️ Speak Answer' below and start speaking, or type directly here..."
-    ></textarea>
-
-    <div class="status-line" id="statusLine">
-      Ready. Click "Speak Answer" below to talk, or type directly.
+    <!-- Question Banner with dictation -->
+    <div class="question-box">
+      <div class="question-meta">
+        <span id="qTopic">INTERVIEW ROUND</span>
+        <span id="interviewerRole" style="color: #94a3b8; font-weight: normal;">AI Tech Interviewer</span>
+      </div>
+      <div class="question-text" id="qText">Loading question...</div>
     </div>
 
-    <div class="controls-row">
-      <!-- Option 1 & 2: Speak / Stop -->
-      <button class="btn btn-mic" id="btnMic">
-        🎙️ Speak Answer
-      </button>
+    <!-- Voice Visualizer & Repeat Button -->
+    <div class="audio-bar-row">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <div class="waveform" id="waveform">
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+        </div>
+        <span id="audioStatusText" style="font-size: 12.5px; color: #94a3b8;">AI Audio Channel Ready</span>
+      </div>
 
-      <!-- Option 3: Submit Answer -->
-      <button class="btn btn-submit" id="btnSubmit">
-        🚀 Submit Answer
+      <button class="btn-replay" id="btnReplay" title="Have the AI dictate the question aloud again">
+        🔊 Hear / Repeat Question
       </button>
+    </div>
 
-      <!-- Clean alternative option: Request New Question -->
-      <button class="btn btn-secondary" id="btnNewQ" title="Request an alternative question testing the same skill without penalty">
-        🔄 New Question
-      </button>
+    <!-- Candidate Answer Section -->
+    <div class="answer-section">
+      <div class="answer-header">
+        <span>💬 Your Spoken Answer (Speak into mic or type directly):</span>
+        <span id="charCount" style="font-size: 12px; color: #64748b;"></span>
+      </div>
+
+      <div class="alert-banner" id="alertBanner"></div>
+
+      <textarea
+        id="ansText"
+        class="answer-textarea"
+        placeholder="Click '🎙️ Push to Talk / Speak' below and speak your answer..."
+      ></textarea>
+
+      <div class="status-line" id="statusLine">
+        Ready. Click "Push to Talk / Speak" below to speak your answer, or type directly.
+      </div>
+
+      <div class="controls-row">
+        <!-- Speak / Stop -->
+        <button class="btn btn-mic" id="btnMic">
+          🎙️ Push to Talk / Speak
+        </button>
+
+        <!-- Submit -->
+        <button class="btn btn-submit" id="btnSubmit">
+          🚀 Transmit & Submit Answer
+        </button>
+
+        <!-- New Question -->
+        <button class="btn btn-secondary" id="btnNewQ" title="Request an alternative question testing the same competency without penalty">
+          🔄 New Question
+        </button>
+      </div>
     </div>
   </div>
 
@@ -192,7 +372,7 @@
     }
 
     function notifyHeight() {
-      const h = document.getElementById('cardContainer').offsetHeight + 16;
+      const h = document.getElementById('cardContainer').offsetHeight + 24;
       sendStreamlitMessage("streamlit:setFrameHeight", { height: h });
     }
 
@@ -202,6 +382,14 @@
 
     sendStreamlitMessage("streamlit:componentReady", { apiVersion: 1 });
 
+    const statusDot = document.getElementById('statusDot');
+    const statusBadge = document.getElementById('statusBadge');
+    const qTopic = document.getElementById('qTopic');
+    const qText = document.getElementById('qText');
+    const interviewerRole = document.getElementById('interviewerRole');
+    const waveform = document.getElementById('waveform');
+    const audioStatusText = document.getElementById('audioStatusText');
+    const btnReplay = document.getElementById('btnReplay');
     const ansText = document.getElementById('ansText');
     const btnMic = document.getElementById('btnMic');
     const btnSubmit = document.getElementById('btnSubmit');
@@ -210,9 +398,64 @@
     const alertBanner = document.getElementById('alertBanner');
     const charCount = document.getElementById('charCount');
 
+    let currentQuestion = "";
     let isRecording = false;
     let accumulatedText = "";
     let recognition = null;
+    let hasAutoSpoken = false;
+
+    // Web Audio Chirp (Walkie-Talkie transmit sound)
+    function playChirp(f1, f2) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.frequency.setValueAtTime(f1, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(f2, ctx.currentTime + 0.07);
+        g.gain.setValueAtTime(0.08, ctx.currentTime);
+        g.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 0.08);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.08);
+      } catch(e) {}
+    }
+
+    // Text-to-Speech: AI dictates the question aloud
+    function speakQuestion() {
+      if (!currentQuestion || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      playChirp(700, 1050);
+
+      const utt = new SpeechSynthesisUtterance(currentQuestion);
+      utt.rate = 1.0;
+      utt.pitch = 1.0;
+
+      const voices = window.speechSynthesis.getVoices();
+      const enVoice = voices.find(v => v.lang.startsWith('en')) || voices[0];
+      if (enVoice) utt.voice = enVoice;
+
+      statusBadge.innerText = "AI Dictating Question...";
+      statusBadge.style.color = "#38bdf8";
+      statusBadge.style.borderColor = "#38bdf8";
+      statusDot.style.background = "#38bdf8";
+      statusDot.style.boxShadow = "0 0 10px #38bdf8";
+      waveform.className = "waveform active";
+      audioStatusText.innerText = "AI Interviewer is speaking question aloud...";
+
+      utt.onend = () => {
+        playChirp(1050, 700);
+        statusBadge.innerText = "Your Turn • Ready to Speak";
+        statusBadge.style.color = "#34d399";
+        statusBadge.style.borderColor = "#34d399";
+        statusDot.style.background = "#10b981";
+        statusDot.style.boxShadow = "0 0 8px #10b981";
+        waveform.className = "waveform";
+        audioStatusText.innerText = "Question dictated. Ready for your answer.";
+      };
+
+      window.speechSynthesis.speak(utt);
+    }
 
     function showAlert(msg) {
       alertBanner.innerText = msg;
@@ -246,7 +489,13 @@
         isRecording = true;
         btnMic.className = "btn btn-stop";
         btnMic.innerHTML = '🛑 Stop Speaking <span class="recording-dot"></span>';
+        statusBadge.innerText = "Listening...";
+        statusBadge.style.color = "#10b981";
+        statusDot.style.background = "#10b981";
+        waveform.className = "waveform recording";
+        audioStatusText.innerText = "Receiving your voice transmission...";
         statusLine.innerHTML = '🟢 <span style="color: #34d399; font-weight: 600;">Listening to you... Speak your answer now.</span>';
+        playChirp(550, 1100);
       };
 
       recognition.onresult = (ev) => {
@@ -266,20 +515,26 @@
       recognition.onerror = (e) => {
         isRecording = false;
         btnMic.className = "btn btn-mic";
-        btnMic.innerHTML = '🎙️ Speak Answer';
+        btnMic.innerHTML = '🎙️ Push to Talk / Speak';
+        waveform.className = "waveform";
+        audioStatusText.innerText = "Microphone paused.";
         if (e.error !== 'no-speech') {
-          statusLine.innerText = "Microphone paused. You can edit above or click Speak to continue.";
+          statusLine.innerText = "Microphone paused. Click 'Push to Talk' to speak.";
         }
       };
 
       recognition.onend = () => {
         isRecording = false;
         btnMic.className = "btn btn-mic";
-        btnMic.innerHTML = '🎙️ Speak Answer / Add More';
+        btnMic.innerHTML = '🎙️ Push to Talk / Speak';
+        waveform.className = "waveform";
+        statusBadge.innerText = "Captured • Ready";
+        audioStatusText.innerText = "Voice answer captured.";
+        playChirp(1100, 550);
         if (ansText.value.trim()) {
-          statusLine.innerHTML = '✅ <span style="color: #10b981;">Answer captured! Click <b>Submit Answer</b> below when ready.</span>';
+          statusLine.innerHTML = '✅ <span style="color: #10b981;">Answer captured! Click <b>Transmit & Submit Answer</b> below.</span>';
         } else {
-          statusLine.innerText = "Ready. Click 'Speak Answer' to talk, or type directly.";
+          statusLine.innerText = "Ready. Click 'Push to Talk' to speak, or type directly.";
         }
       };
     } else {
@@ -288,10 +543,18 @@
       statusLine.innerText = "Web speech is not supported in this browser. Please type your answer above.";
     }
 
-    // Button 1 & 2: Speak / Stop
+    // Button: Repeat Question
+    btnReplay.addEventListener('click', () => {
+      speakQuestion();
+    });
+
+    // Button: Speak / Stop
     btnMic.addEventListener('click', () => {
       if (!recognition) return;
       if (!isRecording) {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
         accumulatedText = ansText.value.trim();
         try {
           recognition.start();
@@ -305,26 +568,33 @@
       }
     });
 
-    // Button 3: Submit Answer
+    // Button: Submit
     btnSubmit.addEventListener('click', () => {
       if (isRecording && recognition) {
         try { recognition.stop(); } catch(e) {}
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
       }
       const finalAns = ansText.value.trim();
       if (!finalAns) {
         showAlert("⚠️ Please speak into the microphone or type your answer before submitting.");
         return;
       }
-      btnSubmit.innerText = "⏳ Submitting & Analyzing...";
+      btnSubmit.innerText = "⏳ Transmitting & Analyzing...";
       btnSubmit.disabled = true;
       statusLine.innerText = "Transmitting answer to AI Interview Coach...";
+      playChirp(600, 900);
       emitValue({ action: "submit", text: finalAns });
     });
 
-    // Button 4: New Question
+    // Button: New Question
     btnNewQ.addEventListener('click', () => {
       if (isRecording && recognition) {
         try { recognition.stop(); } catch(e) {}
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
       }
       btnNewQ.innerText = "🔄 Requesting...";
       btnNewQ.disabled = true;
@@ -335,17 +605,34 @@
     window.addEventListener("message", (event) => {
       if (event.data && event.data.type === "streamlit:render") {
         const args = event.data.args || {};
+        if (args.question_text) {
+          currentQuestion = args.question_text;
+          qText.innerText = '"' + args.question_text + '"';
+        }
+        if (args.question_topic) {
+          qTopic.innerText = args.question_topic.toUpperCase();
+        }
+        if (args.interviewer_persona) {
+          interviewerRole.innerText = args.interviewer_persona;
+        }
         if (args.default_text && !ansText.value) {
           ansText.value = args.default_text;
           accumulatedText = args.default_text;
         }
+
+        // Auto-dictate question once per render
+        if (args.auto_speak && !hasAutoSpoken && currentQuestion) {
+          hasAutoSpoken = true;
+          setTimeout(speakQuestion, 500);
+        }
+
         notifyHeight();
       }
     });
 
     window.addEventListener("resize", notifyHeight);
     setTimeout(notifyHeight, 150);
-    setTimeout(notifyHeight, 400);
+    setTimeout(notifyHeight, 500);
   </script>
 </body>
 </html>
